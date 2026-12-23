@@ -55,7 +55,7 @@ async function test (args, env) {
 }
 
 const { passed, all, failed } = await runAll(some, {
-  together: (picks) => test(['--no-line', program, ...picks], forAllTests(env)),
+  together: (picks, more) => test(['--no-line', program, ...picks], { ...forAllTests(env), ...more }),
   alone: confirm && ((file, tests) => test([file, ...tests], env)),
   say: (text) => console.log(text)
 })

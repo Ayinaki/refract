@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { cameOf, chosen, faultHeard, opened, rootOf, runAll, testProgram, whatFailed } from '../lib/test-program.js'
+import { cameOf, chosen, faultHeard, opened, rootOf, runAll, testProgram, unlinked, whatFailed } from '../lib/test-program.js'
 
 const folder = () => fs.mkdtempSync(path.join(os.tmpdir(), 'refract-tests-'))
 
@@ -75,7 +75,7 @@ async function played ({ together, alone = {}, files = [], pieces = [], confirm 
   const [said, asked] = [[], []]
   const answer = (text, ended = true) => ({ said: text.replaceAll(';', '\n'), ended })
   const { passed, all, failed } = await runAll(chosen(names, files, pieces), {
-    together: async (picks) => { asked.push(picks.join(' ')); return answer(...together.shift()) },
+    together: async (picks, more) => { asked.push([...picks, ...Object.keys(more ?? {})].join(' ')); return answer(...together.shift()) },
     alone: confirm && (async (file, tests) => { asked.push([file, ...tests].join(' ')); return answer(...alone[file]) }),
     say: (text) => said.push(text)
   })
@@ -115,6 +115,20 @@ test('one that never ends is named, and the others run without it', async () => 
   assert.deepEqual([passed, failed, asked], [4, ['engine/wire.calx'], ['f0_of_ f1_of_ f2_of_', 'f2_of_', 'engine/wire.calx']])
   assert.match(said, /engine\/wire\.calx doesn't end\. The others go on/)
   assert.match(said, /writes in engine\/wire\.calx never ended/)
+})
+
+test('a program that lacks what Calx left out is made once more from all of the source, and only then counts', async () => {
+  const lacks = ['ld.lld: error: undefined symbol: textures_making__went;>>> referenced by 4d7a.o;clang: error: linker command failed']
+  const files = ['engine/wire.calx']
+  const good = await played({ together: [lacks, [`ok    ${wire}`]], files, confirm: false })
+  assert.deepEqual([good.passed, good.failed, good.asked], [2, [], ['f1_of_', 'f1_of_ CALX_NO_INCR']])
+  assert.match(good.said, /^Calx left something out/)
+  // What is missing both times is missing in the source.
+  const bad = await played({ together: [lacks, lacks], files, confirm: false })
+  assert.deepEqual([bad.passed, bad.failed, bad.asked.length], [0, files, 2])
+  assert.match(bad.said, /undefined symbol: textures_making__went/)
+  // A test may say such words too.
+  assert.ok(!unlinked(`FAIL  ${wire}: exit status 101\n    undefined symbol: went`))
 })
 
 test('by hand a test is found by a piece of its name, and what failed is said once', async () => {

@@ -115,6 +115,15 @@ export function faultHeard () {
 export const ofSource = (said, into) => said.replaceAll(`${into.replaceAll('\\', '/')}/`, '')
 
 /**
+ * Whether the program wasn't there because parts of it were missing. After an edit Calx compiles only what has changed, and leaves out now
+ * and then what another part still calls ("undefined symbol: textures_making__went"). Nothing is wrong with the source then, and with
+ * `FROM_ALL` in its environment it makes the program from all of it, which takes some ten seconds more.
+ */
+export const unlinked = (said) => /undefined symbol: |undefined reference to /.test(said) && !/^(ok {4}|FAIL {2})/m.test(said)
+export const FROM_ALL = { CALX_NO_INCR: '1' }
+export const LEFT_OUT = 'Calx left something out when it compiled only what has changed. Once more, from all of it.'
+
+/**
  * Those of `names` whose file is one of `files`, or all of them when there are none, with the tests that have one of `pieces` in their
  * name. Where a whole file is one process, all its tests run when one of them is meant.
  */
@@ -144,7 +153,9 @@ export async function runAll (names, { together, alone, say, jobs = 4 }) {
   // One that never ends holds up what the others have to say. So it is left out, and the rest runs again, compiled as it is.
   const stuck = []
   for (let now = names; now.size;) {
-    const { said, ended } = await together([...now.values()].flatMap(({ pick, picks }) => picks ?? [pick]))
+    const picks = [...now.values()].flatMap(({ pick, picks }) => picks ?? [pick])
+    let { said, ended } = await together(picks)
+    if (ended && unlinked(said)) { say(LEFT_OUT); ({ said, ended } = await together(picks, FROM_ALL)) }
     for (const [file, failed] of cameOf(said, now)) if (!failed) left.get(file).clear(); else if (failed.length) left.set(file, new Set(failed))
     // What failed and why, or all of it when it doesn't even compile.
     if (whatFailed(said)) say(whatFailed(said))
