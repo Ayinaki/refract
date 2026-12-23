@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // How large each item lies on a shelf and where, for `engine/steps/s777_778/shelves.calx`: a game without shelves is shown an item on
-// display there, which draws it as in an item frame.
+// display there, which draws it as in an item frame. So is a game that has shelves, for the items it doesn't know.
 //
 //   node tools/blocks/shelved.mjs            # writes engine/gen/shelved.calx
 //   node tools/blocks/shelved.mjs --check    # says whether it is up to date
@@ -10,7 +10,7 @@
 // by half. This works out what lies between the two, from the models in Mojang's client, which jar.js fetches. Run it again for a new
 // version of the game.
 import fs from 'node:fs'
-import { items } from '../textures/data.js'
+import { dataFile, items } from '../textures/data.js'
 import { VERSION, fetchJar } from '../textures/jar.js'
 
 const FILE = new URL('../../engine/gen/shelved.calx', import.meta.url)
@@ -96,6 +96,13 @@ const which = [...items.values()].sort((a, b) => a.id - b.id).map(({ name }) => 
 // One letter an item, from `0` on in ASCII's order but for the backslash.
 const letter = n => String.fromCharCode(48 + n + (48 + n >= 92 ? 1 : 0))
 if (kinds.length > 75) throw new Error(`${kinds.length} kinds don't have a letter each`)
+/** The games from the first with shelves to the one before the newest. An item is known by its name there, and shows if it has the same. */
+const GAMES = [[773, '1.21.9'], [774, '1.21.11'], [775, '26.1'], [776, '26.2'], [777, '26.3']]
+const known = GAMES.map(([, version]) => new Set(dataFile('tests/harness/node_modules/minecraft-data/minecraft-data', version, 'items').map(i => i.name)))
+const since = [...items.values()].sort((a, b) => a.id - b.id).map(({ name }) => {
+  const last = known.findLastIndex(names => !names.has(name))
+  return last < 0 ? 0 : (GAMES[last + 1]?.[0] ?? 778) - 773
+})
 /** A name as 32 bits (FNV-1a), as the engine works it out too. */
 const hash = name => [...Buffer.from(name)].reduce((h, b) => Math.imul(h ^ b, 0x01000193) >>> 0, 0x811C9DC5)
 const names = [...items.values()].map(({ id, name }) => [hash(name), id]).sort((a, b) => a[0] - b[0])
@@ -115,6 +122,9 @@ ${kinds.map(k => `    (${k.replaceAll(/(\.\d+?)0+(?=,|$)/g, '$1')}),`).join('\n'
 
 /// Which of them each item of 26.4 is, a letter for each from \`0\` on, without the backslash.
 pub const ITEMS: str = "${which.map(letter).join('')}"
+
+/// The first game with shelves that has each item of 26.4 under its name, a digit for each: 0 is 1.21.9 (773).
+pub const SINCE: str = "${since.join('')}"
 
 /// The items of 26.4 by their names: the name's hash (FNV-1a, 32 bits) times 65536 and the item, in order.
 pub const NAMES: [u64; ${names.length}] = [

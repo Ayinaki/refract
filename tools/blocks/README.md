@@ -49,7 +49,7 @@ pattern: warped planks are as green as dark prismarine, and have boards.
 
 `shelved.mjs` works out how large each item is on a shelf and where, from the models in 26.4's client, for `engine/steps/s777_778/shelves.calx`. Games
 without shelves get an item on display for each thing, which they draw as in an item frame, and the table says what lies between the two. It also has the
-name of every item as a hash, because a block entity names its items. Run it again for a new version of the game.
+name of every item as a hash, because a block entity names its items, and which games with shelves don't know it: they get a display for it too. Run it again for a new version of the game.
 
 ## The digging speed
 

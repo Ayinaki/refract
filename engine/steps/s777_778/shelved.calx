@@ -1,11 +1,14 @@
 /// What lies on the shelves around a player whose game has none (1.21.8 and older), and which of it is shown. Such a game has a stand-in
 /// for the shelf, and each thing on it is an item on display there (`shelves`).
 ///
+/// A game from 1.21.9 on has shelves and shows what lies on them by itself, but for the items it doesn't know the name of: it leaves
+/// their places empty. So for that game these are the things that are shown.
+///
 /// A shelf's facing is in its block and what lies on it in its block entity, so both are remembered, for every chunk the client has. Only
 /// what is in the chunks around the player's is shown, and not more than a game draws without a player noticing.
 module steps.s777_778.shelved
 
-import gen.shelved.{NAMES}
+import gen.shelved.{NAMES, SINCE}
 import std.nbt.{Tag}
 import wire.{MAX_STRING, Position, Reader, Writer}
 
@@ -14,6 +17,10 @@ const FIRST_STATE: i32 = 4092
 const LAST_STATE: i32 = 4923
 const STATES: i32 = 64
 const STATES_A_WAY: i32 = 16
+
+/// The first client with shelves, and the first that knows every item.
+const SHELVED: i32 = 773
+const NEWEST: i32 = 778
 
 /// A shelf in 26.4's `block_entity_type` (registry report).
 pub const SHELF: i32 = 39
@@ -69,8 +76,7 @@ pub enum Word {
 }
 
 pub struct Shelves {
-    /// Whether the client is one that needs them shown.
-    serves: bool
+    client: i32
     most: usize
     chunks: Map<i64, List<Shelf>>
     /// The chunks in which something is shown, and how many displays there are.
@@ -97,8 +103,8 @@ impl Shelf {
         return Shelf { at: at, facing: facing, low: false, on: [none, none, none], first: 0, there: 0, stale: 0 }
     }
 
-    // What its block entity says of it.
-    fn fill(mut self, data: Tag) {
+    // What its block entity says of it, but for what a client of protocol `client` shows by itself.
+    fn fill(mut self, data: Tag, client: i32) {
         let Tag.Compound(m) = data else return
         let low = (number_in(m, "align_items_to_bottom") ?? 0) != 0
         var now: List<Thing?> = [none, none, none]
@@ -108,7 +114,8 @@ impl Shelf {
                     let Tag.Compound(stack) = one else continue
                     let place = i32.wrap(number_in(stack, "Slot") ?? -1)
                     if place < 0 or place >= i32.wrap(PLACES) { continue }
-                    now[usize.wrap(place)] = thing(stack)
+                    let there = thing(stack) else continue
+                    if not knows(client, there.item) { now[usize.wrap(place)] = some(there) }
                 }
             }
         }
@@ -141,12 +148,12 @@ fn both(a: Thing?, b: Thing?) -> (Thing, Thing)? {
 
 impl Shelves {
     pub fn new() -> Shelves {
-        return Shelves { serves: false, most: MOST, chunks: Map<i64, List<Shelf>>(), shown: [], count: 0, left: [], center: none, due: false, next: FIRST_ID }
+        return Shelves { client: NEWEST, most: MOST, chunks: Map<i64, List<Shelf>>(), shown: [], count: 0, left: [], center: none, due: false, next: FIRST_ID }
     }
 
-    /// The client is one of protocol `client`: 1.21.9 has shelves.
+    /// The client is one of protocol `client`.
     pub fn serve(mut self, client: i32) {
-        self.serves = client < 773
+        self.client = client
         self.most = if client < 762 { MOST_BEFORE } else { MOST }
     }
 
@@ -161,7 +168,7 @@ impl Shelves {
         for (i, (at, data)) in found.enumerate() {
             let facing = facing_of(states[i]) else continue
             var shelf = Shelf.new(at, facing)
-            shelf.fill(data)
+            shelf.fill(data, self.client)
             all.push(shelf)
         }
         if all.is_empty() { return }
@@ -169,8 +176,8 @@ impl Shelves {
         self.due = true
     }
 
-    /// Whether the client needs what is on a shelf shown.
-    pub fn wants(self) -> bool { return self.serves }
+    /// Whether there is anything on a shelf that the client needs shown.
+    pub fn wants(self) -> bool { return self.client < NEWEST }
 
     /// The client forgot a chunk.
     pub fn unload(mut self, x: i32, z: i32) {
@@ -182,7 +189,7 @@ impl Shelves {
 
     /// The block at `at` is `state` now.
     pub fn set(mut self, at: Position, state: i32) {
-        if not self.serves { return }
+        if not self.wants() { return }
         let facing = facing_of(state)
         let key = chunk_key(at.x >> 4, at.z >> 4)
         if facing == none and (self.chunks.is_empty() or not self.chunks.contains(key)) { return }
@@ -208,7 +215,7 @@ impl Shelves {
     pub fn fill(mut self, at: Position, data: Tag) {
         let all = mut self.chunks.find(chunk_key(at.x >> 4, at.z >> 4)) else return
         let i = all.position(|s| s.at == at) else return
-        all[i].fill(data)
+        all[i].fill(data, self.client)
         self.due = true
     }
 
@@ -342,6 +349,13 @@ fn item_of(name: String) -> i32? {
         if NAMES[middle] >> 16 < u64(hash) { low = middle + 1 } else { high = middle }
     }
     return if low < NAMES.len() and NAMES[low] >> 16 == u64(hash) { some(i32.wrap(NAMES[low] & 0xFFFF)) } else { none }
+}
+
+/// Whether a client of protocol `client` shows item `item` of 26.4 on a shelf by itself.
+fn knows(client: i32, item: i32) -> bool {
+    var since = 0
+    for b in SINCE[usize.wrap(item)..usize.wrap(item) + 1usize].to_bytes() { since = i32(b) - 48 }
+    return client >= SHELVED and SHELVED + since <= client
 }
 
 fn number_in(m: LinkedMap<String, Tag>, key: str) -> i64? {

@@ -22,6 +22,8 @@ const BOOKS = [
 /** What goes in a pot. `block`: the client places it as far as it knows, so it doesn't use it too. */
 const POT = [['cobblestone', 5, { block: true }], ['ender_pearl', 16], ['snowball', 16], ['experience_bottle', 5], ['bread', 5], ['diamond', 5]]
 const SHELF = [['diamond_sword[enchantments={sharpness:5},custom_name="Bane",damage=12]', 1], ['ender_pearl', 16], ['stone', 32, { block: true }], ['snowball', 8], ['egg', 16], ['splash_potion[potion_contents={potion:"minecraft:healing"}]', 1]]
+/** Things that lie on it later, each with the first client that has it. Older ones that have shelves show the rest by themselves. */
+const NEWER = { iron_spear: 774, snow_bricks: 778 }
 
 export default {
   name: 'shelves',
@@ -65,10 +67,11 @@ export default {
       await ctx.compare(300)
     }
     /**
-     * A game that has no shelves is shown what lies on one: an item on display for each thing, in its place. The things the client sees
-     * there, by place.
+     * A game that has no shelves is shown what lies on one: an item on display for each thing, in its place. One that has them is shown
+     * the things it doesn't know. The things the client sees there, by place.
      */
-    const shows = protocol < 773
+    const shows = protocol < 778
+    const unknown = name => protocol < (NEWER[name] ?? 773)
     const lying = () => {
       if (protocol < 762) return new Map(hovering().map((_id, n) => [n, 'something']))
       const [on, item, moved] = [new Map(), protocol < 764 ? 22 : 23, protocol < 764 ? 10 : 11]
@@ -91,8 +94,8 @@ export default {
     }).map(([id]) => id)
     const shown = async what => {
       if (!shows) return
-      const wanted = await server.items(pos)
-      const right = () => { const now = lying(); return now.size === wanted.size && (protocol < 762 || [...wanted].every(([n, s]) => now.get(n)?.includes(s.name))) }
+      const wanted = new Map([...await server.items(pos)].filter(([, s]) => unknown(s.name)))
+      const right = () => { const now = lying(); return now.size === wanted.size && (protocol < 762 || [...wanted].every(([n, s]) => NEWER[s.name] ? now.has(n) : now.get(n)?.includes(s.name))) }
       if (!await ctx.until(right, 2000)) ctx.problem(`${what}: the client is shown ${JSON.stringify([...lying()])} on the shelf, not ${JSON.stringify([...wanted].map(([n, s]) => [n, s.name]))}`, ctx.packets(/spawn_entity|entity_metadata|entity_destroy|tile_entity_data/))
     }
     const boxed = async () => [...(await server.items(pos)).values()]
@@ -171,7 +174,11 @@ export default {
       if (JSON.stringify([now[n], there.get(n) ?? null]) !== JSON.stringify([kept.get(n) ?? null, hotbar[n]])) ctx.problem(`spot ${n} of the shelf with power has ${describe(there.get(n))} and the player ${describe(now[n])}`)
     }
     await shown('three stacks at once')
-    if (shows && !lying().size) ctx.problem('nothing lies on the shelf for the client')
+    if (protocol < 773 && !lying().size) ctx.problem('nothing lies on the shelf for the client')
+    for (const [n, item] of Object.keys(NEWER).entries()) {
+      await server.order(`item replace block ${pos.x} ${pos.y} ${pos.z} container.${n} with ${item}`)
+      await shown(`${item} on the shelf`)
+    }
     ctx.touch(pos, 'air')
     await server.setBlock(pos, 'air')
     if (shows && !await ctx.until(() => !lying().size, 2000)) ctx.problem(`the shelf is gone, and the client is still shown ${JSON.stringify([...lying()])}`)
