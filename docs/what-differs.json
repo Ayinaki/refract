@@ -39,6 +39,7 @@
   {"up_to": "1.20.4", "from": "1.12", "what": "with Refract 0.2.0 a creative player who takes an item with an enchantment above level 255 from a saved hotbar is thrown out", "how": "measured"},
   {"up_to": "1.20.4", "from": "1.12", "what": "an item from a saved hotbar with an enchantment above level 255 has it at 255", "how": "measured"},
   {"up_to": "1.20.4", "what": "a few newer items stack higher or lower than they should", "how": "measured"},
+  {"up_to": "1.20.4", "from": "1.19.4", "what": "an armor trim newer than the game, such as Bolt, isn't on the armor", "how": "measured"},
   {"up_to": "1.20.4", "from": "1.19", "what": "with Refract 0.2.0 nobody can join a server whose data pack has a world where mobs need light chosen by weight", "how": "measured"},
   {"up_to": "1.20.4", "from": "1.19", "what": "who blows a goat horn with a melody of the server's data pack hears one of the game's own", "how": "read in code"},
   {"up_to": "1.20.4", "what": "with Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used", "how": "measured"},
