@@ -1316,6 +1316,10 @@ doesn't know. Each such event goes to every client too, and the check fails unle
 `tests/harness/lib/world-events.js` has the first version of every event, read in the games' own code, and why some are left out. `tests/harness/scenes/world-events.json` with `pack=sounds`
 plays six of them in Mojang's own game.
 
+A block that breaks is such an event too. The check breaks the first and the last state of each kind of block in `engine/gen/breaks.calx` for every client. Who has the pack must get the
+block's own sound and pieces of the very block the event would have shown, and who doesn't must get the event. `tests/harness/scenes/broken-blocks.json` with `pack=sounds` breaks five of them
+in Mojang's own game, the first one by the event, to compare the pieces.
+
 This is a schema check. Nobody has listened to every stand-in.
 
 What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)

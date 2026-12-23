@@ -1411,7 +1411,7 @@ impl Translator {
         let routes = self.routes.copy()
         let events = routes.value.events else return none
         if id != events.event { return none }
-        return events.instead(body, mut self.chance)
+        return events.instead(body, mut self.chance, newer: self.newer)
     }
 
     // The server's packet `id` with the client's own name for the sound it names, if it names one. None if the
