@@ -19,6 +19,7 @@ export default {
      */
     const right = (id, on, took = false) => {
       if (!client.wire) return client.send('use_entity', { target: id, hand: 'main_hand', location: on, sneaking: false })
+      if (protocol >= 775) return client.wire.write('use_entity', { target: id, hand: 0, location: on, sneaking: false })
       client.wire.write('use_entity', { target: id, mouse: 2, ...on, hand: 0, sneaking: false })
       if (!took) client.wire.write('use_entity', { target: id, mouse: 0, hand: 0, sneaking: false })
     }

@@ -20,6 +20,7 @@ import { STAGES } from '../lib/survival/stages/index.js'
 import dig, { digList } from '../lib/survival/stages/dig.js'
 import { hitsFire } from '../lib/survival/stages/fire.js'
 import { hit, listen } from '../lib/survival/entities.js'
+import { StageContext } from '../lib/survival/context.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { nameOf, says } from '../lib/survival/stages/mob-names.js'
 import { bow, woodOf, woods } from '../lib/survival/stages/mob-looks.js'
@@ -97,6 +98,15 @@ test('an answer about a place is asked for again while the server is loading it'
   assert.equal(server.unloaded, 2)
   asked = -1000
   assert.match((await server.askLoaded('setblock', 50))[0], /not loaded/)
+})
+
+test('what a stage has waited for is older than what it does next', async () => {
+  const ctx = new StageContext({ server: {}, client: { alive () {} } })
+  for (let n = 0; n < 20; n++) {
+    let came = 0
+    assert.equal(await ctx.until(() => { came = Date.now(); return 'here' }), 'here')
+    assert.ok(came < Date.now(), 'both in one millisecond')
+  }
 })
 
 test('digging fails as a stage when both the dig and the watch on an earlier block throw', async () => {
