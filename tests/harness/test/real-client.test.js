@@ -157,13 +157,13 @@ test('an item drawn a frame before the game knows what it is is let through, and
   assert.deepEqual(withoutLateItems([said(1), said(2), said(3)], '1.9.4'), { kept: [said(1), said(2), said(3)], late: 3 })
 })
 
-test('a visit with nothing wrong but a line of the sound engine says where that was seen without Refract', () => {
+test('a visit with nothing wrong but a line of the sound engine says on how many versions that was seen without Refract', () => {
   const line = '[13:59:49] [Sound engine/ERROR]: Stop: Invalid name parameter.'
   const judge = (lines, version) => {
     const { kept, heard } = withoutSoundEngine(lines, [13 * 3600 + 59 * 60 + 50], version)
     return inWords(errors(troubles(kept)), heard, version)
   }
-  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 1.14.1, 1.14.3, 1.16.3, 1.16.5, 1.19.3, not on this one)', onlySound: true })
+  assert.deepEqual(judge([line], '1.21.4'), { error: 'Stop: Invalid name parameter. (seen without Refract on 19 other versions, not on this one)', onlySound: true })
   assert.deepEqual(judge([line], '1.16.5'), { error: null, onlySound: false })
   assert.deepEqual(judge([], '1.21.4'), { error: null, onlySound: false })
   // Not with another error, and not when it came at another time as well.
