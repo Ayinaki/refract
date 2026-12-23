@@ -9,6 +9,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import { CLIENTS, meta } from '../../../../tools/textures/clients.js'
 import { items } from '../../../../tools/textures/data.js'
+import { Jar } from '../../../../tools/textures/jar.js'
 import { above, below } from '../../../../tools/textures/mappings.js'
 import { read as soundPacks } from '../../../../tools/textures/sounds.js'
 import { toProtocol } from '../versions.js'
@@ -61,6 +62,28 @@ export function packFor (version) {
 
 /** The newer sounds the game `version` gets with its pack, by their names, or none. */
 export const newerSounds = (version) => soundPacks().find(p => p.protocols.includes(toProtocol(version)))?.sounds ?? []
+
+/** What is wrong with the pack a client got, which has the recordings of `want` and, if it is the only one, all of the textures' pack too. */
+export function packFaults (bytes, want, textures) {
+  const pack = new Jar('sounds', '', bytes)
+  const out = []
+  for (const { file, sha1 } of want.files) {
+    const name = `assets/refract/sounds/${file}.ogg`
+    if (!pack.files.has(name)) out.push(`${file} isn't in it`)
+    else if (crypto.createHash('sha1').update(pack.readPath(name)).digest('hex') !== sha1) out.push(`${file} isn't what Mojang has`)
+  }
+  const list = JSON.parse(pack.readPath('assets/refract/sounds.json'))
+  if (JSON.stringify(Object.keys(list)) !== JSON.stringify(want.sounds)) out.push(`it lists ${Object.keys(list).length} sounds, not ${want.sounds.length}`)
+  for (const [sound, { sounds }] of Object.entries(list)) {
+    for (const { name } of sounds) if (name.startsWith('refract:') && !pack.files.has(`assets/refract/sounds/${name.slice(8)}.ogg`)) out.push(`${sound} plays ${name}, which isn't there`)
+  }
+  const other = new Jar('textures', '', textures)
+  const theirs = want.protocols[0] < SEVERAL_PACKS ? [...other.files.keys()] : ['pack.mcmeta']
+  for (const name of theirs) if (!pack.files.has(name) || !pack.readPath(name).equals(other.readPath(name))) out.push(`${name} of the textures isn't in it as it was`)
+  const more = pack.files.size - want.files.length - theirs.length - 1
+  if (more) out.push(`it has ${more} files too many`)
+  return out
+}
 
 /**
  * Whether Refract offers `pack`, one of made.json, on a server that has one of its own: wherever the game holds

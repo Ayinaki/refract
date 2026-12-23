@@ -13,7 +13,7 @@ import { isState, looksOf, stateId } from './block-looks.js'
 import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
-import { JOINED, besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
+import { JOINED, SOUNDS_MADE, besideOwn, looksIntoOwn, ownPack, packFaults, packFor, serveOwn } from './real-client/packs.js'
 import { faultLines, overBudget } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
@@ -23,6 +23,7 @@ import { gameVersionOf } from './versions.js'
 import { itemId } from '../../../tools/textures/data.js'
 import { below } from '../../../tools/textures/mappings.js'
 import { shownOn, stateText } from '../../../tools/textures/shown.js'
+import { read as soundPacks } from '../../../tools/textures/sounds.js'
 
 const FACINGS = ['north', 'east', 'south', 'west']
 const LITTER = FACINGS.flatMap(facing => [1, 2, 3, 4].map(amount => `leaf_litter[facing=${facing},segment_amount=${amount}]`))
@@ -746,6 +747,20 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
   return report
 }
 
+/**
+ * What is wrong with `got`, the pack a player was offered. It is `pack`, one of made.json, or the one the server has made since with the newer
+ * sounds in it, for a version somebody has joined with before. That one is made anew on each server, so what is in it counts and not its name.
+ */
+async function offerFaults ({ got, pack, protocol, port, backend }) {
+  if (got?.status !== 200) return [`the download gave ${JSON.stringify(got)}`]
+  if (got.url !== `http://127.0.0.1:${port}/${got.sha1}.zip`) return [`${got.sha1} is offered at ${got.url}`]
+  if (got.sha1 === pack.sha1) return []
+  if (!backend.proc.lines.some(l => SOUNDS_MADE.test(l))) return [`the pack is offered at ${got.url}, not as ${pack.sha1}`]
+  const bytes = Buffer.from(await (await fetch(got.url)).arrayBuffer())
+  const textures = fs.readFileSync(path.join(packsIn(backend.dir), `${pack.sha1}.zip`))
+  return packFaults(bytes, soundPacks().find(p => p.protocols.includes(protocol)), textures).slice(0, 5)
+}
+
 async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fresh', on18 = false, stays }) {
   const username = `${name}${protocol}`
   // The textures on 1.8 are off until the server's owner turns them on (docs/dev/LEGACY_TEXTURES.md).
@@ -806,8 +821,7 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     if (pack) await until(() => report.pack, 10000)
     else await sleep(2000)
     if (report.offers !== (pack ? 1 : 0)) report.problems.push(`${report.offers} offers`)
-    if (pack && report.pack?.url !== `http://127.0.0.1:${port}/${pack.sha1}.zip`) report.problems.push(`the pack is offered at ${report.pack?.url}`)
-    if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
+    if (pack) report.problems.push(...await offerFaults({ got: report.pack, pack, protocol, port, backend }))
     if (byWear(protocol)) {
       // Without the pack the stand-in is worn by the same share, 95 of 190 uses.
       const [item, want] = pack ? WORN[1] : [WORN[1][0], /^iron_pickaxe:125$/]
