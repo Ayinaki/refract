@@ -63,7 +63,10 @@ const PROFILE: i32 = 73
 /// What only the server looks at: which property a debug stick is on for each block, and what opens a locked container.
 /// Both name blocks, items and components, and a game can't read the packet if it lacks one of them (`DebugStickState` and
 /// `LockCode`, 1.20.6 to 26.3 jars), so they stay here. A creative player who moves the item gets them back (`whole`).
-const SERVERS_OWN: [i32; 2] = [60, 82]
+/// One a player's own game made has what that game calls the blocks, such as `chain`, and the server can't read that either.
+/// So a debug stick from a saved hotbar begins again with the first property of each block.
+const SERVERS_OWN: [i32; 2] = [DEBUG_STICK_STATE, 82]
+const DEBUG_STICK_STATE: i32 = 60
 const CONTAINER: i32 = 78
 // What a stack is called by: custom_name, item_name, potion_contents, written_book_content, lodestone_tracker,
 // profile and base_color.
@@ -444,6 +447,7 @@ impl Items {
                 fail "component {kind} has {inner.left()} bytes after its value"
             }
             r.join(inner)
+            if c == DEBUG_STICK_STATE { continue }
             if let to = try self.maps.component(kind) {
                 patch.add(c, to, one)
             }
@@ -512,6 +516,8 @@ impl Items {
         if self.maps.down() {
             if SERVERS_OWN.contains(c) { return }
             if c == ENCHANTMENTS or c == STORED_ENCHANTMENTS { try self.unseen.read(c, one, mut patch) }
+        } else if c == DEBUG_STICK_STATE {
+            return
         }
         if let to = try self.maps.component(kind) {
             patch.add(c, to, one)
@@ -1277,6 +1283,8 @@ fn dispense_behavior_is_left_out_and_later_components_move_down() ! Error {
 fn what_a_debug_stick_and_a_lock_remember_stays_with_the_server() ! Error {
     // Stone with debug_stick_state (60) and lock (82), each an empty compound, and map_id (49) 5.
     assert((try run(down(), "010103003c0a00520a003105", 0)) == "010101003005")
+    // A debug stick a player's own game made comes up without: debug_stick_state (59 there), then map_id (48) 5.
+    assert((try run(up(), "010102003b0a003005", 0)) == "010101003105")
     // Without them by its own patch, it stays without.
     assert((try run(down(), "010100023c52", 0)) == "010100023b51", try run(down(), "010100023c52", 0))
 }
