@@ -1117,6 +1117,8 @@ impl Translator {
 
     // Has the server dig on at a block the client has broken at one click.
     fn dig_on(mut self, digs: DigSpeeds, out: mut Output) {
+        let done = digs.rest(mut self.digger)
+        self.send_all(done, mut out)
         let next = digs.turn(mut self.digger)
         for body in next.digs { out.push(Bound.Serverbound, digs.dig, body) }
         self.send_all(next.shown, mut out)
