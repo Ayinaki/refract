@@ -199,6 +199,8 @@ A sound that an older version lacks is looked up in this order:
    game. It takes a second once the files are fetched: `node tools/registries/recordings.mjs <a folder outside the repository>`.
 2. **The rules of `fallbacks.txt`**: the mob's own sound under the mob it is shown as, one kind of wood for another. The plain one
    of a kind, such as `block.stone.break` for any `*.break`, is a `shape` rule and so the last to be tried.
+   A mob that has several voices, or one for its young, needs a rule here for the old one (`entity.cow_moody.* -> entity.cow.*`): no
+   entity goes by that name, so nothing else leads there. `sounds.js --check` fails for a mob's voice that is left without one.
 3. **Nothing.** A sound that is like no other isn't played. An item or a registry entry that has to name a sound gets the one
    that plays nothing.
 
@@ -209,7 +211,8 @@ and those of cherry wood. No number stands for such a sound, but the client play
 
 `/playsound`, a plugin's sound and every `stopsound` go by name. The pipeline gives those the client's own name too, from
 `engine/mappings/sounds.calx`; a name from a resource pack stays as it is. 1.8 calls its sounds something else altogether, and
-its step has them by hand (`engine/steps/s047_107/sounds.calx`).
+its step has them by hand (`engine/steps/s047_107/sounds.calx`). Where 1.8 has the recordings a sound of 26.4.1 plays, that table names them:
+compared on 23 December 2026 by the names of the files in both games' `sounds.json`, because the files were saved again in between.
 
 [SOUNDS](../SOUNDS.md) has every sound on every version.
 

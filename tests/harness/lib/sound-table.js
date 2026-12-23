@@ -92,9 +92,22 @@ export function outOfTune (protocol, rows, table = LOUDNESS) {
   return out
 }
 
+/** Mobs that say nothing on an older game, or not all of it, because the one they are shown as has no such voice or one that says something else. */
+const MUTE = new Set(['entity.allay.ambient_with_item', 'entity.allay.ambient_without_item', 'entity.armadillo.hurt_reduced', 'entity.ender_eye.death', 'entity.ravager.ambient',
+  'entity.turtle.ambient_land', 'entity.warden.ambient'])
+
+/**
+ * The mobs a client hears nothing of, or only the thump of anybody who is hurt: a list of texts. A new kind of cow has a voice of its own, and
+ * without a rule in tools/datagen/mappings/fallbacks.txt it is mute on every older game.
+ */
+export function voiceless (protocol, rows) {
+  return rows.filter(({ sound, heard }) => /^entity\.(?!generic\.).*\b(?:ambient|hurt|death)(?:_[a-z_]+)?$/.test(sound) && !MUTE.has(sound) && (heard === null || heard.startsWith('entity.generic.')))
+    .map(({ sound, heard }) => `${protocol} ${sound}: ${heard ?? 'nothing'}, though it is a mob's own voice`)
+}
+
 /** What is wrong for a client: a list of texts. */
 export function faults (protocol, rows) {
-  const out = outOfTune(protocol, rows)
+  const out = [...outOfTune(protocol, rows), ...voiceless(protocol, rows)]
   // 1.8's names are its step's own, and no list says which ones the game has.
   if (protocol === PROTOCOLS[0]) return [...out, ...rows.filter(r => r.heard === 'gui.button.press' && r.sound !== 'ui.button.click').map(r => `${protocol} ${r.sound}: the click of a button`)]
   const known = new Set([...soundsOf(protocol), ...filed(protocol).values()])

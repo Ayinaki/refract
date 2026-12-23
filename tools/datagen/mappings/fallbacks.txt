@@ -711,6 +711,52 @@ fallback particle @default -> poof | explode
 
 # Sounds. recordings.txt goes first: a sound that plays the same recordings under another name.
 fallback sound @entity -> entity -- entity.<mob>.<x> goes to the mob the entity rules give
+# The voices of 1.21.5 (wolves) and 26.1: several for one kind of mob, and others for its young. An older game has the one, and the
+# server sends that of the young half again as high as it always has (`LivingEntity.getVoicePitch`).
+fallback sound entity.wolf_angry.* | entity.wolf_big.* | entity.wolf_cute.* | entity.wolf_grumpy.* | entity.wolf_puglin.* | entity.wolf_sad.* -> entity.wolf.*
+fallback sound entity.cow_moody.* -> entity.cow.*
+fallback sound entity.pig_big.* | entity.pig_mini.* | entity.baby_pig.* -> entity.pig.*
+fallback sound entity.chicken_picky.* | entity.baby_chicken.* -> entity.chicken.*
+fallback sound entity.cat_royal.* | entity.baby_cat.* -> entity.cat.*
+fallback sound entity.baby_wolf.* -> entity.wolf.*
+fallback sound entity.baby_horse.* -> entity.horse.*
+fallback sound entity.baby_nautilus.* -> entity.nautilus.*
+fallback sound entity.goat.screaming.* -> entity.goat.*
+fallback sound entity.frostbite.* -> entity.zombie.* -- it is shown as one
+fallback sound entity.sulfur_cube.jump -> entity.slime.jump -- and this one as a slime
+fallback sound entity.sulfur_cube.hurt -> entity.slime.hurt
+fallback sound entity.sulfur_cube.death -> entity.slime.death
+fallback sound entity.small_sulfur_cube.jump -> entity.slime.jump_small
+fallback sound entity.small_sulfur_cube.squish -> entity.slime.squish_small
+fallback sound entity.small_sulfur_cube.hurt -> entity.slime.hurt_small
+fallback sound entity.small_sulfur_cube.death -> entity.slime.death_small
+fallback sound entity.cat.stray_ambient | entity.cat.beg_for_food -> entity.cat.ambient
+fallback sound entity.ocelot.* -> entity.cat.* -- up to 1.13.2 an ocelot has the voice of a cat
+fallback sound entity.slime.jump_small -> entity.small_slime.jump
+fallback sound entity.slime.squish_small -> entity.small_slime.squish
+fallback sound entity.ghastling.* -> entity.happy_ghast.*
+fallback sound entity.puffer_fish.hurt -> entity.cod.hurt
+fallback sound entity.puffer_fish.death -> entity.cod.death
+# The same mob in the water or out of it, a young one, or the same thing done by another.
+fallback sound entity.drowned.ambient_water -> entity.drowned.ambient
+fallback sound entity.drowned.hurt_water -> entity.drowned.hurt
+fallback sound entity.drowned.death_water -> entity.drowned.death
+fallback sound entity.dolphin.ambient_water -> entity.dolphin.ambient
+fallback sound entity.skeleton_horse.ambient_water -> entity.skeleton_horse.ambient
+fallback sound entity.nautilus.ambient_land -> entity.nautilus.ambient
+fallback sound entity.nautilus.hurt_land -> entity.nautilus.hurt
+fallback sound entity.nautilus.death_land -> entity.nautilus.death
+fallback sound entity.zombie_nautilus.ambient_land -> entity.zombie_nautilus.ambient
+fallback sound entity.zombie_nautilus.hurt_land -> entity.zombie_nautilus.hurt
+fallback sound entity.zombie_nautilus.death_land -> entity.zombie_nautilus.death
+fallback sound entity.turtle.hurt_baby -> entity.turtle.hurt
+fallback sound entity.turtle.death_baby -> entity.turtle.death
+fallback sound entity.polar_bear.ambient_baby | entity.polar_bear.baby_ambient -> entity.polar_bear.ambient
+fallback sound entity.pillager.celebrate -> entity.pillager.ambient
+fallback sound entity.vindicator.celebrate -> entity.vindicator.ambient
+fallback sound entity.goat.milk | entity.mooshroom.milk | entity.mooshroom.suspicious_milk -> entity.cow.milk
+fallback sound entity.player.hurt_* -> entity.player.hurt
+fallback sound entity.player.splash.high_speed -> entity.player.splash
 # Wood: the kinds of 1.19.3 and later have recordings of their own.
 fallback sound ~bamboo_wood_hanging_sign | ~nether_wood_hanging_sign | ~cherry_wood_hanging_sign -> hanging_sign
 fallback sound block.hanging_sign.* -> block.wood.*
@@ -733,6 +779,10 @@ fallback sound block.sniffer_egg.plop -> entity.chicken.egg
 fallback sound block.sniffer_egg.crack -> entity.turtle.egg_crack
 fallback sound block.sniffer_egg.hatch -> entity.turtle.egg_hatch
 fallback sound block.vault.reject_rewarded_player -> block.vault.insert_item_fail
+fallback sound block.copper_door.* -> block.iron_door.*
+fallback sound block.copper_trapdoor.* -> block.iron_trapdoor.*
+fallback sound block.bell.use -> block.note_block.bell | block.note.bell | block.note.pling
+fallback sound block.eyeblossom.* -> intentionally_empty | ui.button.click -- not a chest, as `*.open` below would have it
 # A note block with a head on it.
 fallback sound block.note_block.imitate.creeper -> entity.creeper.primed
 fallback sound block.note_block.imitate.zombie -> entity.zombie.ambient
@@ -741,6 +791,7 @@ fallback sound block.note_block.imitate.wither_skeleton -> entity.wither_skeleto
 fallback sound block.note_block.imitate.piglin -> entity.piglin.ambient
 fallback sound block.note_block.imitate.ender_dragon -> entity.ender_dragon.ambient
 fallback sound block.note_block.* -> block.note_block.harp | block.note.harp
+fallback sound block.note.* -> block.note.harp -- 1.12 calls it that, and 1.11.2 has five instruments
 # What a player or a mob does.
 fallback sound item.brush.brushing.sand.complete | item.brush.brushing.gravel.complete -> item.brush.brush_sand_completed
 fallback sound item.brush.brush_sand_completed -> block.sand.break
@@ -757,6 +808,19 @@ fallback sound entity.copper_golem_weathered.step | entity.copper_golem_oxidized
 fallback sound entity.camel.dash -> entity.horse.jump
 fallback sound entity.wind_charge.wind_burst | entity.breeze.wind_burst -> entity.ender_dragon.flap -- a rush of air
 fallback sound entity.camel.step_sand -> entity.camel.step
+fallback sound entity.ender_eye.death | entity.endereye.death -> intentionally_empty | ui.button.click -- it breaks, nobody dies
+# What is worn, carried and thrown.
+fallback sound item.armor.equip_copper -> item.armor.equip_iron
+fallback sound item.armor.equip_netherite -> item.armor.equip_diamond
+fallback sound item.armor.equip_turtle | item.armor.equip_wolf -> item.armor.equip_generic
+fallback sound item.armor.equip_nautilus -> entity.horse.armor
+fallback sound item.bucket.fill_* -> item.bucket.fill
+fallback sound item.bucket.empty_* -> item.bucket.empty
+fallback sound item.lead.tied -> entity.leash_knot.place
+fallback sound item.lead.untied -> entity.leash_knot.break
+fallback sound item.crossbow.shoot | item.trident.throw | entity.drowned.shoot -> entity.arrow.shoot
+fallback sound item.trident.hit | item.trident.hit_ground -> entity.arrow.hit
+fallback sound item.spear.hit | item.spear_wood.hit -> entity.player.attack.strong
 # Music.
 fallback sound music.overworld.cherry_grove -> music.overworld.meadow
 fallback sound music.overworld.forest | music.overworld.flower_forest | music.overworld.jungle -> music.overworld.jungle_and_forest

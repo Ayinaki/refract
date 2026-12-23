@@ -290,9 +290,9 @@ fn sounds_26_3_lacks_are_silent() ! Error {
             silent += 1
         }
     }
-    // Of the 59 sound events 26.4 added, the 11 the mapping data has nothing for
+    // Of the 59 sound events 26.4 added, the 10 the mapping data has nothing for
     // (`docs/steps/mappings/s777_778.md`); the others fall back to a sound of the same kind.
-    assert(silent == 11, "{silent}")
+    assert(silent == 10, "{silent}")
 }
 
 @test

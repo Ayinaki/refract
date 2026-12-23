@@ -429,7 +429,7 @@ fn sounds_are_ones_the_client_has() {
     // It has other recordings that are like them, or none, or it is a resource pack's.
     let song = compound([("sound_event", text("minecraft:music_disc.flurry"))])
     assert(snbt("jukebox_song", song, 777) == "\{sound_event:\"minecraft:music_disc.13\"\}", snbt("jukebox_song", song, 777))
-    let cold = compound([("sound_event", text("minecraft:entity.frostbite.ambient"))])
+    let cold = compound([("sound_event", text("minecraft:entity.ice_ball.throw"))])
     assert(snbt("instrument", cold, 777) == "\{sound_event:\{sound_id:\"minecraft:intentionally_empty\"\}\}", snbt("instrument", cold, 777))
     let theirs = compound([("sound_event", compound([("sound_id", text("my:song")), ("range", Tag.Float(40.0))]))])
     assert(snbt("jukebox_song", theirs, 767) == theirs.to_snbt())

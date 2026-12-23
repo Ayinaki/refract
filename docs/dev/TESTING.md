@@ -1431,6 +1431,10 @@ node tests/harness/bin/sounds.js build/xlate            # writes docs/SOUNDS.md
 node tests/harness/bin/sounds.js build/xlate --check    # what CI runs
 ```
 
+It also fails for a mob that an older game hears nothing of, or only the thump of anybody who is hurt (`voiceless` in `tests/harness/lib/sound-table.js`, with the few that are
+left so on purpose). Until 23 December 2026 that was half of the cows, pigs, chickens and cats, six of the seven kinds of wolf, and most of the young. `tests/harness/scenes/voices.json`
+has Mojang's own games play one of each.
+
 [docs/SOUNDS.md](../SOUNDS.md) is the result. The check fails when the page is out of date, when a client hears something else, or
 nothing, for a sound whose recordings it has, when it is told a sound it doesn't know, and when it hears the click of a button for
 anything else. It fails too when a client with the pack isn't told to play a sound the pack has by its name there. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.

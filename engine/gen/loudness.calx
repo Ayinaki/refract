@@ -111,7 +111,7 @@ pub const LOUDNESS: [(i32, str, i32, i32, f32, f32); 121] = [
     (1306, "block.wooden_button.click_on", 47, 761, 0.3, 0.6),
     (1307, "block.wooden_pressure_plate.click_off", 47, 761, 0.3, 0.7),
     (1308, "block.wooden_pressure_plate.click_on", 47, 761, 0.3, 0.8),
-    (1474, "block.anvil.place", 107, 774, 0.5, 1.0),
+    (1474, "block.anvil.place", 47, 774, 0.5, 1.0),
     (1528, "block.fungus.step", 477, 735, 1.0, 0.953),
     (1647, "block.polished_tuff.break", 755, 765, 1.0, 1.2),
     (1648, "block.polished_tuff.step", 755, 765, 1.0, 1.2),

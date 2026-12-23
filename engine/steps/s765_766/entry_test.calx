@@ -554,7 +554,7 @@ fn blast_head() -> Writer {
 @test
 fn sounds_1_20_4_lacks_are_the_nearest_or_none() {
     var t = translator(State.Play)
-    // entity.generic.explode (576) is 546, entity.armadillo.eat (54) entity.generic.eat (545); entity.armadillo.roll (60)
+    // entity.generic.explode (576) is 546, entity.armadillo.eat (54) entity.cat.eat (229); entity.armadillo.roll (60)
     // is like nothing. The pipeline plays the armadillo's by name for 1.20.4 itself (`types.sound`).
     var rest = Writer.new()
     rest.varint(0)
@@ -565,7 +565,7 @@ fn sounds_1_20_4_lacks_are_the_nearest_or_none() {
     rest.f32(1.0)
     rest.i64(0)
     let tail = rest.into_bytes()
-    for (newer, older) in [(576, 546), (54, 545)] {
+    for (newer, older) in [(576, 546), (54, 229)] {
         var given = Writer.new()
         given.varint(newer + 1)
         given.raw(tail.copy())

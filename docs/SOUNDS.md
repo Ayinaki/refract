@@ -16,29 +16,29 @@ silence: no sound is better than a wrong one. Without the pack those it has are 
 
 | Client | The same recordings | From the pack | Stand-in | Nothing | The pack's sounds |
 |---|---|---|---|---|---|
-| 1.9 to 1.9.4 | 534 | 949 | 242 | 324 | 5.0 MB |
-| 1.10 to 1.10.2 | 551 | 944 | 235 | 319 | 5.0 MB |
-| 1.11 to 1.11.2 | 583 | 935 | 224 | 307 | 5.0 MB |
-| 1.12 to 1.12.2 | 612 | 926 | 222 | 289 | 5.0 MB |
-| 1.13 to 1.13.2 | 733 | 889 | 194 | 235 | 5.0 MB |
-| 1.14 to 1.14.4 | 868 | 829 | 173 | 181 | 5.0 MB |
-| 1.15 to 1.15.2 | 888 | 822 | 170 | 171 | 5.0 MB |
-| 1.16 to 1.16.5 | 1061 | 720 | 122 | 149 | 5.0 MB |
-| 1.17 to 1.17.1 | 1260 | 581 | 93 | 118 | 5.0 MB |
-| 1.18 to 1.18.2 | 1271 | 580 | 83 | 118 | 5.0 MB |
-| 1.19 to 1.19.2 | 1370 | 538 | 64 | 80 | 5.0 MB |
-| 1.19.3 | 1487 | 434 | 56 | 72 | 4.4 MB |
-| 1.19.4 | 1499 | 423 | 55 | 72 | 4.3 MB |
-| 1.20 to 1.20.1 | 1500 | 423 | 54 | 72 | 4.3 MB |
-| 1.20.2 | 1515 | 408 | 54 | 72 | 4.2 MB |
-| 1.20.3 to 1.20.4 | 1590 | 344 | 53 | 62 | 3.6 MB |
-| 1.20.5 to 1.20.6 | 1623 | 320 | 53 | 53 | 3.4 MB |
-| 1.21 to 1.21.1 | 1633 | 313 | 50 | 53 | 3.3 MB |
-| 1.21.2 to 1.21.3 | 1654 | 303 | 46 | 47 | 3.2 MB |
-| 1.21.4 | 1669 | 295 | 42 | 43 | 3.1 MB |
-| 1.21.5 | 1725 | 252 | 42 | 30 | 2.6 MB |
-| 1.21.6 to 1.21.8 | 1754 | 236 | 37 | 22 | 2.5 MB |
-| 1.21.9 to 1.21.10 | 1791 | 205 | 35 | 18 | 2.1 MB |
+| 1.9 to 1.9.4 | 534 | 949 | 288 | 278 | 5.0 MB |
+| 1.10 to 1.10.2 | 551 | 944 | 280 | 274 | 5.0 MB |
+| 1.11 to 1.11.2 | 583 | 935 | 269 | 262 | 5.0 MB |
+| 1.12 to 1.12.2 | 612 | 926 | 264 | 247 | 5.0 MB |
+| 1.13 to 1.13.2 | 733 | 889 | 226 | 203 | 5.0 MB |
+| 1.14 to 1.14.4 | 868 | 829 | 198 | 156 | 5.0 MB |
+| 1.15 to 1.15.2 | 888 | 822 | 195 | 146 | 5.0 MB |
+| 1.16 to 1.16.5 | 1061 | 720 | 143 | 128 | 5.0 MB |
+| 1.17 to 1.17.1 | 1260 | 581 | 108 | 103 | 5.0 MB |
+| 1.18 to 1.18.2 | 1271 | 580 | 98 | 103 | 5.0 MB |
+| 1.19 to 1.19.2 | 1370 | 538 | 76 | 68 | 5.0 MB |
+| 1.19.3 | 1487 | 434 | 68 | 60 | 4.4 MB |
+| 1.19.4 | 1499 | 423 | 67 | 60 | 4.3 MB |
+| 1.20 to 1.20.1 | 1500 | 423 | 66 | 60 | 4.3 MB |
+| 1.20.2 | 1515 | 408 | 66 | 60 | 4.2 MB |
+| 1.20.3 to 1.20.4 | 1590 | 344 | 65 | 50 | 3.6 MB |
+| 1.20.5 to 1.20.6 | 1623 | 320 | 65 | 41 | 3.4 MB |
+| 1.21 to 1.21.1 | 1633 | 313 | 62 | 41 | 3.3 MB |
+| 1.21.2 to 1.21.3 | 1654 | 303 | 58 | 35 | 3.2 MB |
+| 1.21.4 | 1669 | 295 | 55 | 30 | 3.1 MB |
+| 1.21.5 | 1725 | 252 | 45 | 27 | 2.6 MB |
+| 1.21.6 to 1.21.8 | 1754 | 236 | 40 | 19 | 2.5 MB |
+| 1.21.9 to 1.21.10 | 1791 | 205 | 38 | 15 | 2.1 MB |
 | 1.21.11 | 1854 | 162 | 24 | 9 | 1.6 MB |
 | 26.1 to 26.1.2 | 1910 | 106 | 24 | 9 | 1.0 MB |
 | 26.2 | 1975 | 51 | 19 | 4 | 0.5 MB |
@@ -49,7 +49,7 @@ silence: no sound is better than a wrong one. Without the pack those it has are 
 from the block it shows. So deepslate that looks like stone sounds like stone under your own feet, and like deepslate under everybody else's.
 
 1.8 calls its sounds something else altogether, and this tool can't tell its own from a stand-in. It plays something for
-1,497 of them.
+1,608 of them.
 
 ## What is heard in place of what
 
@@ -83,7 +83,8 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `block.basalt` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.15.2) |
 | `block.beacon` | activate, ambient, deactivate, power_select | nothing (1.9 to 1.12.2) |
 | `block.beehive` | drip, enter, exit, shear, work | nothing (1.9 to 1.14.4) |
-| `block.bell` | resonate, use | nothing (1.9 to 1.13.2) |
+| `block.bell` | use | `block.note.harp` (1.9 to 1.11.2); `block.note.bell` (1.12 to 1.12.2); `block.note_block.bell` (1.13 to 1.13.2) |
+| `block.bell` | resonate | nothing (1.9 to 1.13.2) |
 | `block.big_dripleaf` | tilt_down, tilt_up | nothing (1.9 to 1.16.5) |
 | `block.big_dripleaf` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.16.5) |
 | `block.blastfurnace` | fire_crackle | nothing (1.9 to 1.13.2) |
@@ -127,10 +128,10 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `block.copper_chest` | close, open | `block.chest.*` (1.9 to 1.21.8) |
 | `block.copper_chest_oxidized` | close, open | `block.chest.*` (1.9 to 1.21.8) |
 | `block.copper_chest_weathered` | close, open | `block.chest.*` (1.9 to 1.21.8) |
-| `block.copper_door` | close, open | `block.chest.*` (1.9 to 1.20.2) |
+| `block.copper_door` | close, open | `block.iron_door.*` (1.9 to 1.20.2) |
 | `block.copper_golem_statue` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.21.8) |
 | `block.copper_grate` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.20.2) |
-| `block.copper_trapdoor` | close, open | `block.chest.*` (1.9 to 1.20.2) |
+| `block.copper_trapdoor` | close, open | `block.iron_trapdoor.*` (1.9 to 1.20.2) |
 | `block.coral_block` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.12.2) |
 | `block.crafter` | craft, fail | nothing (1.9 to 1.20.1) |
 | `block.creaking_heart` | hurt | `entity.generic.*` (1.9 to 1.21.1) |
@@ -151,8 +152,7 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `block.enchantment_table` | use | nothing (1.9 to 1.9.4) |
 | `block.end_portal` | spawn | nothing (1.9 to 1.11.2) |
 | `block.end_portal_frame` | fill | nothing (1.9 to 1.11.2) |
-| `block.eyeblossom` | close_long, idle, open_long | nothing (1.9 to 1.21.3) |
-| `block.eyeblossom` | close, open | `block.chest.*` (1.9 to 1.21.3) |
+| `block.eyeblossom` | close, close_long, idle, open, open_long | nothing (1.9 to 1.21.3) |
 | `block.firefly_bush` | idle | nothing (1.9 to 1.21.4) |
 | `block.flowering_azalea` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.16.5) |
 | `block.froglight` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.18.2) |
@@ -200,7 +200,7 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `block.nether_wood_trapdoor` | close, open | `block.wooden_trapdoor.*` (1.9 to 1.19.2) |
 | `block.netherite_block` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.15.2) |
 | `block.netherrack` | break, fall, hit, place, step | `block.stone.*` (1.9 to 1.15.2) |
-| `block.note_block` | bell, chime, flute, guitar, xylophone | nothing (1.9 to 1.11.2) |
+| `block.note_block` | bell, chime, flute, guitar, xylophone | `block.note.harp` (1.9 to 1.11.2) |
 | `block.note_block` | trumpet, trumpet_exposed, trumpet_oxidized, trumpet_weathered | `block.note.harp` (1.9 to 1.12.2); `block.note_block.harp` (1.13 to 1.21.11) |
 | `block.note_block` | banjo, bit, cow_bell, didgeridoo, iron_xylophone | `block.note.harp` (1.9 to 1.12.2); `block.note_block.harp` (1.13 to 1.13.2) |
 | `block.note_block` | imitate.piglin | `entity.zombie_pig.ambient` (1.9 to 1.12.2); `entity.zombie_pigman.ambient` (1.13 to 1.15.2) |
@@ -285,33 +285,27 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity` | copper_golem_become_statue | nothing (1.9 to 1.21.8) |
 | `entity.allay` | ambient_with_item, ambient_without_item, item_given, item_taken, item_thrown | nothing (1.9 to 1.18.2) |
 | `entity.allay` | death, hurt | `entity.bat.*` (1.9 to 1.10.2); `entity.vex.*` (1.11 to 1.18.2) |
-| `entity.armadillo` | eat | `entity.generic.*` (1.9 to 1.20.2) |
-| `entity.armadillo` | hurt | `entity.cat.*` (1.9 to 1.13.2); `entity.ocelot.*` (1.14 to 1.20.2) |
+| `entity.armadillo` | eat | `entity.generic.*` (1.9 to 1.13.2); `entity.cat.*` (1.14 to 1.20.2) |
+| `entity.armadillo` | ambient, death, hurt | `entity.cat.*` (1.9 to 1.13.2); `entity.ocelot.*` (1.14 to 1.20.2) |
 | `entity.armadillo` | brush, hurt_reduced, land, roll, scute_drop, unroll_finish | nothing (1.9 to 1.20.2) |
-| `entity.armadillo` | ambient | nothing (1.9 to 1.13.2); `entity.ocelot.*` (1.14 to 1.20.2) |
 | `entity.armadillo` | step | `block.stone.*` (1.9 to 1.20.2) |
-| `entity.armadillo` | death | `entity.generic.*` (1.9 to 1.13.2); `entity.ocelot.*` (1.14 to 1.20.2) |
 | `entity.armadillo` | peek, unroll_start | nothing (1.9 to 1.20.4) |
 | `entity.axolotl` | attack, idle_air, idle_water | nothing (1.9 to 1.16.5) |
 | `entity.axolotl` | death, hurt | `entity.silverfish.*` (1.9 to 1.12.2); `entity.salmon.*` (1.13 to 1.16.5) |
 | `entity.axolotl` | splash, swim | `entity.generic.*` (1.9 to 1.12.2) |
-| `entity.baby_cat` | ambient, beg_for_food, purreow, stray_ambient | nothing (1.9 to 1.21.11) |
-| `entity.baby_cat` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.baby_cat` | ambient, death, hurt, purreow | `entity.cat.*` (1.9 to 1.21.11) |
+| `entity.baby_cat` | beg_for_food, stray_ambient | `entity.cat.ambient` (1.9 to 1.13.2); `entity.cat.*` (1.14 to 1.21.11) |
 | `entity.baby_cat` | eat | `entity.generic.*` (1.9 to 1.13.2) |
-| `entity.baby_chicken` | ambient | nothing (1.9 to 1.21.11) |
-| `entity.baby_chicken` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
-| `entity.baby_chicken` | step | `block.stone.*` (1.9 to 1.21.11) |
-| `entity.baby_horse` | ambient, angry, breathe, land | nothing (1.9 to 1.21.11) |
-| `entity.baby_horse` | death, eat, hurt | `entity.generic.*` (1.9 to 1.21.11) |
-| `entity.baby_horse` | step | `block.stone.*` (1.9 to 1.21.11) |
-| `entity.baby_nautilus` | ambient, ambient_land, death_land, hurt_land | nothing (1.9 to 1.21.10) |
-| `entity.baby_nautilus` | death, eat, hurt, swim | `entity.generic.*` (1.9 to 1.21.10) |
-| `entity.baby_pig` | ambient | nothing (1.9 to 1.21.11) |
-| `entity.baby_pig` | death, eat, hurt | `entity.generic.*` (1.9 to 1.21.11) |
-| `entity.baby_pig` | step | `block.stone.*` (1.9 to 1.21.11) |
-| `entity.baby_wolf` | ambient, growl, pant, whine | nothing (1.9 to 1.21.11) |
-| `entity.baby_wolf` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
-| `entity.baby_wolf` | step | `block.stone.*` (1.9 to 1.21.11) |
+| `entity.baby_chicken` | ambient, death, hurt, step | `entity.chicken.*` (1.9 to 1.21.11) |
+| `entity.baby_horse` | ambient, angry, breathe, death, eat, hurt, land, step | `entity.horse.*` (1.9 to 1.21.11) |
+| `entity.baby_nautilus` | ambient, death, hurt | `entity.squid.*` (1.9 to 1.21.10) |
+| `entity.baby_nautilus` | ambient_land | `entity.squid.ambient` (1.9 to 1.21.10) |
+| `entity.baby_nautilus` | death_land | `entity.squid.death` (1.9 to 1.21.10) |
+| `entity.baby_nautilus` | eat, swim | `entity.generic.*` (1.9 to 1.21.10) |
+| `entity.baby_nautilus` | hurt_land | `entity.squid.hurt` (1.9 to 1.21.10) |
+| `entity.baby_pig` | ambient, death, hurt, step | `entity.pig.*` (1.9 to 1.21.11) |
+| `entity.baby_pig` | eat | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.baby_wolf` | ambient, death, growl, hurt, pant, step, whine | `entity.wolf.*` (1.9 to 1.21.11) |
 | `entity.bee` | death, hurt | `entity.bat.*` (1.9 to 1.11.2); `entity.parrot.*` (1.12 to 1.14.4) |
 | `entity.bee` | loop_aggressive, pollinate, sting | nothing (1.9 to 1.14.4) |
 | `entity.bee` | loop | `entity.bat.*` (1.9 to 1.14.4) |
@@ -328,14 +322,13 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.camel_husk` | dash | `entity.horse.jump` (1.9 to 1.19.2); `entity.camel.*` (1.19.3 to 1.21.10) |
 | `entity.camel_husk` | dash_ready, sit, stand | nothing (1.9 to 1.19.2); `entity.camel.*` (1.19.3 to 1.21.10) |
 | `entity.camel_husk` | step_sand | `entity.horse.step` (1.9 to 1.19.2); `entity.camel.*` (1.19.3 to 1.21.10) |
-| `entity.cat` | beg_for_food, stray_ambient | nothing (1.9 to 1.13.2) |
+| `entity.cat` | beg_for_food, stray_ambient | `entity.cat.ambient` (1.9 to 1.13.2) |
 | `entity.cat` | eat | `entity.generic.*` (1.9 to 1.13.2) |
-| `entity.cat_royal` | ambient, purreow, stray_ambient | nothing (1.9 to 1.21.11) |
-| `entity.cat_royal` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.cat_royal` | ambient, death, hurt, purreow | `entity.cat.*` (1.9 to 1.21.11) |
+| `entity.cat_royal` | stray_ambient | `entity.cat.ambient` (1.9 to 1.13.2); `entity.cat.*` (1.14 to 1.21.11) |
 | `entity.cat_royal` | eat | `entity.generic.*` (1.9 to 1.13.2) |
-| `entity.cat_royal` | beg_for_food | nothing (1.9 to 1.13.2) |
-| `entity.chicken_picky` | ambient | nothing (1.9 to 1.21.11) |
-| `entity.chicken_picky` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.cat_royal` | beg_for_food | `entity.cat.ambient` (1.9 to 1.13.2) |
+| `entity.chicken_picky` | ambient, death, hurt | `entity.chicken.*` (1.9 to 1.21.11) |
 | `entity.cod` | ambient, death, hurt | `entity.silverfish.*` (1.9 to 1.12.2) |
 | `entity.cod` | flop | nothing (1.9 to 1.12.2) |
 | `entity.copper_golem` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.21.8) |
@@ -344,20 +337,23 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.copper_golem_oxidized` | spin | nothing (1.9 to 1.21.8) |
 | `entity.copper_golem_weathered` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.21.8) |
 | `entity.copper_golem_weathered` | spin | nothing (1.9 to 1.21.8) |
-| `entity.cow_moody` | ambient | nothing (1.9 to 1.21.11) |
-| `entity.cow_moody` | death, hurt | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.cow_moody` | ambient, death, hurt | `entity.cow.*` (1.9 to 1.21.11) |
 | `entity.creaking` | ambient, death, step | `entity.skeleton.*` (1.9 to 1.9.4); `entity.wither_skeleton.*` (1.10 to 1.21.1) |
 | `entity.creaking` | activate, attack, deactivate, freeze, spawn, sway, unfreeze | nothing (1.9 to 1.21.1) |
 | `entity.creaking` | twitch | nothing (1.9 to 1.21.3) |
 | `entity.cushion` | break, place | `block.stone.*` (1.9 to 26.2) |
 | `entity.cushion` | get_up, sit | nothing (1.9 to 26.2) |
 | `entity.dolphin` | ambient, death, hurt | `entity.squid.*` (1.9 to 1.12.2) |
-| `entity.dolphin` | ambient_water, attack, jump, play | nothing (1.9 to 1.12.2) |
+| `entity.dolphin` | ambient_water | `entity.squid.ambient` (1.9 to 1.12.2) |
+| `entity.dolphin` | attack, jump, play | nothing (1.9 to 1.12.2) |
 | `entity.dolphin` | eat, splash, swim | `entity.generic.*` (1.9 to 1.12.2) |
 | `entity.drowned` | ambient, death, hurt, step | `entity.zombie.*` (1.9 to 1.12.2) |
-| `entity.drowned` | ambient_water, death_water, hurt_water, shoot | nothing (1.9 to 1.12.2) |
+| `entity.drowned` | ambient_water | `entity.zombie.ambient` (1.9 to 1.12.2) |
 | `entity.drowned` | converted_to_zombie | nothing (1.9 to 26.3) |
-| `entity.ender_eye` | death | `entity.generic.*` (1.9 to 1.11.2) |
+| `entity.drowned` | death_water | `entity.zombie.death` (1.9 to 1.12.2) |
+| `entity.drowned` | hurt_water | `entity.zombie.hurt` (1.9 to 1.12.2) |
+| `entity.drowned` | shoot | `entity.arrow.*` (1.9 to 1.12.2) |
+| `entity.ender_eye` | death | nothing (1.9 to 1.11.2) |
 | `entity.evoker` | ambient, death, hurt | `entity.witch.*` (1.9 to 1.10.2) |
 | `entity.evoker` | cast_spell, prepare_attack, prepare_summon, prepare_wololo | nothing (1.9 to 1.10.2) |
 | `entity.evoker` | celebrate | `entity.witch.ambient` (1.9 to 1.10.2) |
@@ -370,21 +366,22 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.frog` | eat | `entity.generic.*` (1.9 to 1.18.2) |
 | `entity.frog` | lay_spawn, long_jump, tongue | nothing (1.9 to 1.18.2) |
 | `entity.frog` | step | `block.stone.*` (1.9 to 1.18.2) |
-| `entity.frostbite` | ambient, converted_to_zombie | nothing (1.9 to 26.3) |
-| `entity.frostbite` | death, hurt | `entity.generic.*` (1.9 to 26.3) |
-| `entity.frostbite` | step | `block.stone.*` (1.9 to 26.3) |
-| `entity.ghastling` | ambient, spawn | nothing (1.9 to 1.21.5) |
-| `entity.ghastling` | death, hurt | `entity.generic.*` (1.9 to 1.21.5) |
+| `entity.frostbite` | ambient, death, hurt, step | `entity.zombie.*` (1.9 to 26.3) |
+| `entity.frostbite` | converted_to_zombie | nothing (1.9 to 26.3) |
+| `entity.ghastling` | ambient, death, hurt | `entity.ghast.*` (1.9 to 1.21.5) |
+| `entity.ghastling` | spawn | nothing (1.9 to 1.21.5) |
 | `entity.glow_squid` | ambient, death, hurt | `entity.squid.*` (1.9 to 1.16.5) |
 | `entity.glow_squid` | squirt | nothing (1.9 to 1.12.2); `entity.squid.*` (1.13 to 1.16.5) |
 | `entity.goat` | ambient, death, hurt, step | `entity.sheep.*` (1.9 to 1.16.5) |
 | `entity.goat` | eat | `entity.generic.*` (1.9 to 1.16.5) |
-| `entity.goat` | long_jump, prepare_ram, ram_impact, screaming.ambient, screaming.long_jump, screaming.milk, screaming.prepare_ram, screaming.ram_impact | nothing (1.9 to 1.16.5) |
-| `entity.goat` | milk | nothing (1.9 to 1.13.2) |
+| `entity.goat` | long_jump, prepare_ram, ram_impact, screaming.long_jump, screaming.prepare_ram, screaming.ram_impact | nothing (1.9 to 1.16.5) |
+| `entity.goat` | milk | `entity.cow.*` (1.9 to 1.13.2) |
 | `entity.goat` | horn_break | nothing (1.9 to 1.18.2) |
-| `entity.goat` | screaming.death | `entity.generic.death` (1.9 to 1.16.5) |
+| `entity.goat` | screaming.ambient | `entity.sheep.ambient` (1.9 to 1.16.5) |
+| `entity.goat` | screaming.death | `entity.sheep.death` (1.9 to 1.16.5) |
 | `entity.goat` | screaming.eat | `entity.generic.eat` (1.9 to 1.16.5) |
-| `entity.goat` | screaming.hurt | `entity.generic.hurt` (1.9 to 1.16.5) |
+| `entity.goat` | screaming.hurt | `entity.sheep.hurt` (1.9 to 1.16.5) |
+| `entity.goat` | screaming.milk | `entity.cow.milk` (1.9 to 1.16.5) |
 | `entity.happy_ghast` | ambient, death, hurt | `entity.ghast.*` (1.9 to 1.21.5) |
 | `entity.happy_ghast` | equip, harness_goggles_down, harness_goggles_up, riding, unequip | nothing (1.9 to 1.21.5) |
 | `entity.hoglin` | ambient, death, hurt, step | `entity.cow.*` (1.9 to 1.9.4); `entity.polar_bear.*` (1.10 to 1.15.2) |
@@ -400,13 +397,17 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.llama` | ambient, angry, death, eat, hurt, step | `entity.horse.*` (1.9 to 1.10.2) |
 | `entity.llama` | spit, swag | nothing (1.9 to 1.10.2) |
 | `entity.minecart` | inside.underwater | nothing (1.9 to 1.16.5) |
-| `entity.mooshroom` | convert, milk, suspicious_milk | nothing (1.9 to 1.13.2) |
+| `entity.mooshroom` | convert | nothing (1.9 to 1.13.2) |
 | `entity.mooshroom` | eat | `entity.generic.*` (1.9 to 1.13.2) |
-| `entity.nautilus` | ambient_land, dash, dash_land, dash_ready, dash_ready_land, death_land, hurt_land, riding | nothing (1.9 to 1.21.10) |
+| `entity.mooshroom` | milk | `entity.cow.*` (1.9 to 1.13.2) |
+| `entity.mooshroom` | suspicious_milk | `entity.cow.milk` (1.9 to 1.13.2) |
+| `entity.nautilus` | dash, dash_land, dash_ready, dash_ready_land, riding | nothing (1.9 to 1.21.10) |
 | `entity.nautilus` | ambient, death, hurt | `entity.squid.*` (1.9 to 1.21.10) |
+| `entity.nautilus` | ambient_land | `entity.squid.ambient` (1.9 to 1.21.10) |
+| `entity.nautilus` | death_land | `entity.squid.death` (1.9 to 1.21.10) |
 | `entity.nautilus` | eat, swim | `entity.generic.*` (1.9 to 1.21.10) |
-| `entity.ocelot` | ambient | nothing (1.9 to 1.13.2) |
-| `entity.ocelot` | death | `entity.generic.*` (1.9 to 1.13.2) |
+| `entity.nautilus` | hurt_land | `entity.squid.hurt` (1.9 to 1.21.10) |
+| `entity.ocelot` | ambient, death | `entity.cat.*` (1.9 to 1.13.2) |
 | `entity.panda` | aggressive_ambient, bite, cant_breed, pre_sneeze, sneeze, worried_ambient | nothing (1.9 to 1.13.2) |
 | `entity.panda` | ambient, death, hurt, step | `entity.cow.*` (1.9 to 1.9.4); `entity.polar_bear.*` (1.10 to 1.13.2) |
 | `entity.panda` | eat | `entity.generic.*` (1.9 to 1.13.2) |
@@ -432,10 +433,10 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.phantom` | ambient, death, hurt | `entity.bat.*` (1.9 to 1.12.2) |
 | `entity.phantom` | bite, flap, swoop | nothing (1.9 to 1.12.2) |
 | `entity.pig` | eat | `entity.generic.*` (1.9 to 1.21.11) |
-| `entity.pig_big` | ambient | nothing (1.9 to 1.21.11) |
-| `entity.pig_big` | death, eat, hurt | `entity.generic.*` (1.9 to 1.21.11) |
-| `entity.pig_mini` | ambient | nothing (1.9 to 1.21.11) |
-| `entity.pig_mini` | death, eat, hurt | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.pig_big` | ambient, death, hurt | `entity.pig.*` (1.9 to 1.21.11) |
+| `entity.pig_big` | eat | `entity.generic.*` (1.9 to 1.21.11) |
+| `entity.pig_mini` | ambient, death, hurt | `entity.pig.*` (1.9 to 1.21.11) |
+| `entity.pig_mini` | eat | `entity.generic.*` (1.9 to 1.21.11) |
 | `entity.piglin` | admiring_item, celebrate, converted_to_zombified, jealous, retreat | nothing (1.9 to 1.15.2) |
 | `entity.piglin` | ambient, angry, death, hurt | `entity.zombie_pig.*` (1.9 to 1.12.2); `entity.zombie_pigman.*` (1.13 to 1.15.2) |
 | `entity.piglin` | step | `block.stone.*` (1.9 to 1.15.2) |
@@ -443,25 +444,31 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.piglin_brute` | step | `block.stone.*` (1.9 to 1.15.2) |
 | `entity.piglin_brute` | converted_to_zombified | nothing (1.9 to 1.15.2) |
 | `entity.pillager` | ambient, death, hurt | `entity.witch.*` (1.9 to 1.10.2); `entity.vindication_illager.*` (1.11 to 1.12.2); `entity.vindicator.*` (1.13 to 1.13.2) |
-| `entity.pillager` | celebrate | nothing (1.9 to 1.13.2) |
-| `entity.player` | hurt_drown, hurt_on_fire | nothing (1.9 to 1.11.2) |
-| `entity.player` | hurt_freeze | nothing (1.9 to 1.16.5) |
-| `entity.player` | hurt_sweet_berry_bush | nothing (1.9 to 1.13.2) |
-| `entity.player` | splash.high_speed | nothing (1.9 to 1.12.2) |
+| `entity.pillager` | celebrate | `entity.witch.ambient` (1.9 to 1.10.2); `entity.vindication_illager.ambient` (1.11 to 1.12.2); `entity.vindicator.ambient` (1.13 to 1.13.2) |
+| `entity.player` | hurt_drown, hurt_on_fire | `entity.player.hurt` (1.9 to 1.11.2) |
+| `entity.player` | hurt_freeze | `entity.player.hurt` (1.9 to 1.16.5) |
+| `entity.player` | hurt_sweet_berry_bush | `entity.player.hurt` (1.9 to 1.13.2) |
+| `entity.player` | splash.high_speed | `entity.player.splash` (1.9 to 1.12.2) |
 | `entity.polar_bear` | ambient, death, hurt, step | `entity.cow.*` (1.9 to 1.9.4) |
-| `entity.polar_bear` | ambient_baby, warning | nothing (1.9 to 1.9.4) |
+| `entity.polar_bear` | ambient_baby | `entity.cow.ambient` (1.9 to 1.9.4) |
+| `entity.polar_bear` | warning | nothing (1.9 to 1.9.4) |
 | `entity.puffer_fish` | blow_out, blow_up, flop, sting | nothing (1.9 to 1.12.2) |
-| `entity.puffer_fish` | death, hurt | `entity.generic.*` (1.9 to 1.12.2) |
+| `entity.puffer_fish` | death, hurt | `entity.silverfish.*` (1.9 to 1.12.2) |
 | `entity.ravager` | ambient, celebrate, roar, stunned | nothing (1.9 to 1.13.2) |
 | `entity.ravager` | attack, death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.13.2) |
 | `entity.salmon` | ambient, death, hurt | `entity.silverfish.*` (1.9 to 1.12.2) |
 | `entity.salmon` | flop | nothing (1.9 to 1.12.2) |
 | `entity.skeleton` | converted_to_stray | nothing (1.9 to 1.16.5) |
 | `entity.skeleton_horse` | swim | `entity.generic.*` (1.9 to 1.12.2) |
-| `entity.skeleton_horse` | ambient_water, gallop_water, jump_water, step_water | nothing (1.9 to 1.12.2) |
-| `entity.slime` | jump_small, squish_small | nothing (1.9 to 1.12.2) |
-| `entity.small_sulfur_cube` | death, eat, hurt | `entity.generic.*` (1.9 to 26.1.2) |
-| `entity.small_sulfur_cube` | jump, squish | nothing (1.9 to 26.1.2) |
+| `entity.skeleton_horse` | ambient_water | `entity.skeleton_horse.ambient` (1.9 to 1.12.2) |
+| `entity.skeleton_horse` | gallop_water, jump_water, step_water | nothing (1.9 to 1.12.2) |
+| `entity.slime` | jump_small | `entity.small_slime.jump` (1.9 to 1.12.2) |
+| `entity.slime` | squish_small | `entity.small_slime.squish` (1.9 to 1.12.2) |
+| `entity.small_sulfur_cube` | death | `entity.small_slime.*` (1.9 to 1.12.2); `entity.slime.death_small` (1.13 to 26.1.2) |
+| `entity.small_sulfur_cube` | hurt | `entity.small_slime.*` (1.9 to 1.12.2); `entity.slime.hurt_small` (1.13 to 26.1.2) |
+| `entity.small_sulfur_cube` | jump | `entity.small_slime.*` (1.9 to 1.12.2); `entity.slime.jump_small` (1.13 to 26.1.2) |
+| `entity.small_sulfur_cube` | squish | `entity.small_slime.*` (1.9 to 1.12.2); `entity.slime.squish_small` (1.13 to 26.1.2) |
+| `entity.small_sulfur_cube` | eat | `entity.generic.*` (1.9 to 26.1.2) |
 | `entity.sniffer` | death, hurt, step | `entity.cow.*` (1.9 to 1.9.4); `entity.polar_bear.*` (1.10 to 1.19.2) |
 | `entity.sniffer` | eat | `entity.generic.*` (1.9 to 1.19.2) |
 | `entity.sniffer` | happy, idle, scenting, searching, sniffing | `entity.cow.ambient` (1.9 to 1.9.4); `entity.polar_bear.ambient` (1.10 to 1.19.2) |
@@ -472,22 +479,24 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.strider` | ambient, death, hurt, step | `entity.cow.*` (1.9 to 1.15.2) |
 | `entity.strider` | happy, retreat, step_lava | nothing (1.9 to 1.15.2) |
 | `entity.strider` | eat | `entity.generic.*` (1.9 to 1.15.2) |
-| `entity.sulfur_cube` | absorb, bounce, bouncy.push, eject, explosive.push, fast_flat.push, fast_sliding.push, high_resistance.push, hot.push, jump, light.push, regular.push, slow_bouncy.push, slow_flat.push, slow_sliding.push, squish, sticky.push | nothing (1.9 to 26.1.2) |
-| `entity.sulfur_cube` | death, hurt | `entity.generic.*` (1.9 to 26.1.2) |
+| `entity.sulfur_cube` | absorb, bounce, bouncy.push, eject, explosive.push, fast_flat.push, fast_sliding.push, high_resistance.push, hot.push, light.push, regular.push, slow_bouncy.push, slow_flat.push, slow_sliding.push, squish, sticky.push | nothing (1.9 to 26.1.2) |
+| `entity.sulfur_cube` | death, hurt, jump | `entity.slime.*` (1.9 to 26.1.2) |
 | `entity.sulfur_cube` | bouncy.hit, explosive.hit, fast_flat.hit, fast_sliding.hit, high_resistance.hit, hot.hit, light.hit, regular.hit, slow_bouncy.hit, slow_flat.hit, slow_sliding.hit, sticky.hit | `block.stone.hit` (1.9 to 26.1.2) |
 | `entity.tadpole` | death, hurt | `entity.silverfish.*` (1.9 to 1.12.2); `entity.cod.*` (1.13 to 1.18.2) |
 | `entity.tadpole` | flop | nothing (1.9 to 1.12.2) |
 | `entity.tadpole` | grow_up | nothing (1.9 to 1.18.2) |
 | `entity.tropical_fish` | ambient, death, hurt | `entity.silverfish.*` (1.9 to 1.12.2) |
 | `entity.tropical_fish` | flop | nothing (1.9 to 1.12.2) |
-| `entity.turtle` | ambient_land, death_baby, egg_break, egg_crack, egg_hatch, hurt_baby, lay_egg, shamble, shamble_baby | nothing (1.9 to 1.12.2) |
+| `entity.turtle` | ambient_land, egg_break, egg_crack, egg_hatch, lay_egg, shamble, shamble_baby | nothing (1.9 to 1.12.2) |
 | `entity.turtle` | death, hurt | `entity.squid.*` (1.9 to 1.12.2) |
+| `entity.turtle` | death_baby | `entity.squid.death` (1.9 to 1.12.2) |
+| `entity.turtle` | hurt_baby | `entity.squid.hurt` (1.9 to 1.12.2) |
 | `entity.turtle` | swim | `entity.generic.*` (1.9 to 1.12.2) |
 | `entity.vex` | ambient, death, hurt | `entity.bat.*` (1.9 to 1.10.2) |
 | `entity.vex` | charge | nothing (1.9 to 1.10.2) |
 | `entity.villager` | work_armorer, work_butcher, work_cartographer, work_farmer, work_fisherman, work_fletcher, work_leatherworker, work_librarian, work_mason, work_shepherd, work_toolsmith, work_weaponsmith | nothing (1.9 to 1.13.2) |
 | `entity.vindicator` | ambient, death, hurt | `entity.witch.*` (1.9 to 1.10.2) |
-| `entity.vindicator` | celebrate | nothing (1.9 to 1.13.2) |
+| `entity.vindicator` | celebrate | `entity.witch.ambient` (1.9 to 1.10.2); `entity.vindication_illager.ambient` (1.11 to 1.12.2); `entity.vindicator.ambient` (1.13 to 1.13.2) |
 | `entity.wandering_trader` | ambient, death, hurt, no, yes | `entity.villager.*` (1.9 to 1.13.2) |
 | `entity.wandering_trader` | disappeared, drink_milk, reappeared | nothing (1.9 to 1.13.2) |
 | `entity.wandering_trader` | trade | `entity.villager.trading` (1.9 to 1.12.2); `entity.villager.*` (1.13 to 1.13.2) |
@@ -495,34 +504,32 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `entity.warden` | death, hurt, step | `entity.irongolem.*` (1.9 to 1.12.2); `entity.iron_golem.*` (1.13 to 1.18.2) |
 | `entity.warden` | tendril_clicks | nothing (1.9 to 1.16.5) |
 | `entity.wind_charge` | wind_burst | `entity.enderdragon.flap` (1.9 to 1.12.2); `entity.ender_dragon.flap` (1.13 to 1.20.2) |
-| `entity.wolf_angry` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
-| `entity.wolf_angry` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
-| `entity.wolf_big` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
-| `entity.wolf_big` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
-| `entity.wolf_cute` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
-| `entity.wolf_cute` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
-| `entity.wolf_grumpy` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
-| `entity.wolf_grumpy` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
-| `entity.wolf_puglin` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
-| `entity.wolf_puglin` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
-| `entity.wolf_sad` | ambient, growl, pant, whine | nothing (1.9 to 1.21.4) |
-| `entity.wolf_sad` | death, hurt | `entity.generic.*` (1.9 to 1.21.4) |
+| `entity.wolf_angry` | ambient, death, growl, hurt, pant, whine | `entity.wolf.*` (1.9 to 1.21.4) |
+| `entity.wolf_big` | ambient, death, growl, hurt, pant, whine | `entity.wolf.*` (1.9 to 1.21.4) |
+| `entity.wolf_cute` | ambient, death, growl, hurt, pant, whine | `entity.wolf.*` (1.9 to 1.21.4) |
+| `entity.wolf_grumpy` | ambient, death, growl, hurt, pant, whine | `entity.wolf.*` (1.9 to 1.21.4) |
+| `entity.wolf_puglin` | ambient, death, growl, hurt, pant, whine | `entity.wolf.*` (1.9 to 1.21.4) |
+| `entity.wolf_sad` | ambient, death, growl, hurt, pant, whine | `entity.wolf.*` (1.9 to 1.21.4) |
 | `entity.zoglin` | ambient, death, hurt, step | `entity.cow.*` (1.9 to 1.9.4); `entity.polar_bear.*` (1.10 to 1.15.2) |
 | `entity.zoglin` | angry, attack | nothing (1.9 to 1.15.2) |
 | `entity.zombie` | converted_to_drowned, destroy_egg | nothing (1.9 to 1.12.2) |
 | `entity.zombie` | converted_to_frostbite | nothing (1.9 to 26.3) |
 | `entity.zombie_horse` | angry | `entity.horse.*` (1.9 to 1.21.10) |
 | `entity.zombie_nautilus` | ambient, death, hurt | `entity.squid.*` (1.9 to 1.21.10) |
-| `entity.zombie_nautilus` | ambient_land, dash, dash_land, dash_ready, dash_ready_land, death_land, hurt_land, riding | nothing (1.9 to 1.21.10) |
+| `entity.zombie_nautilus` | ambient_land | `entity.squid.ambient` (1.9 to 1.21.10) |
+| `entity.zombie_nautilus` | dash, dash_land, dash_ready, dash_ready_land, riding | nothing (1.9 to 1.21.10) |
+| `entity.zombie_nautilus` | death_land | `entity.squid.death` (1.9 to 1.21.10) |
 | `entity.zombie_nautilus` | eat, swim | `entity.generic.*` (1.9 to 1.21.10) |
+| `entity.zombie_nautilus` | hurt_land | `entity.squid.hurt` (1.9 to 1.21.10) |
 | `event.mob_effect` | bad_omen, raid_omen, trial_omen | nothing (1.9 to 1.20.4) |
 | `event.mob_effect` | freezing | nothing (1.9 to 26.3) |
 | `event.raid` | horn | nothing (1.9 to 1.13.2) |
 | `item` | nautilus_saddle_equip, nautilus_saddle_underwater_equip | nothing (1.9 to 1.21.10) |
-| `item.armor` | equip_copper | nothing (1.9 to 1.21.8) |
-| `item.armor` | equip_netherite | nothing (1.9 to 1.15.2) |
-| `item.armor` | equip_turtle | nothing (1.9 to 1.12.2) |
-| `item.armor` | equip_nautilus, equip_wolf, unequip_nautilus, unequip_wolf | nothing (1.9 to 1.20.2) |
+| `item.armor` | equip_copper | `item.armor.equip_iron` (1.9 to 1.21.8) |
+| `item.armor` | equip_netherite | `item.armor.equip_diamond` (1.9 to 1.15.2) |
+| `item.armor` | equip_turtle | `item.armor.equip_generic` (1.9 to 1.12.2) |
+| `item.armor` | equip_nautilus, equip_wolf | `item.armor.equip_generic` (1.9 to 1.20.2) |
+| `item.armor` | unequip_nautilus, unequip_wolf | nothing (1.9 to 1.20.2) |
 | `item.axe` | strip | `block.wood.hit` (1.9 to 1.12.2) |
 | `item.axe` | scrape, wax_off | nothing (1.9 to 1.16.5) |
 | `item.bone_meal` | use | nothing (1.9 to 1.16.5) |
@@ -532,13 +539,17 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `item.brush` | brushing.sand | `block.sand.hit` (1.9 to 1.19.2) |
 | `item.brush` | brushing.sand.complete | `block.sand.break` (1.9 to 1.19.2) |
 | `item.brush` | brushing.gravel.complete | `block.sand.break` (1.9 to 1.19.3) |
-| `item.bucket` | empty_axolotl, empty_fish, empty_tadpole, fill_fish, fill_tadpole | nothing (1.9 to 1.12.2) |
-| `item.bucket` | empty_powder_snow, fill_axolotl, fill_powder_snow | nothing (1.9 to 1.16.5) |
-| `item.bucket` | empty_sulfur_cube, fill_sulfur_cube | nothing (1.9 to 26.1.2) |
+| `item.bucket` | empty_axolotl, empty_fish, empty_tadpole | `item.bucket.empty` (1.9 to 1.12.2) |
+| `item.bucket` | empty_powder_snow | `item.bucket.empty` (1.9 to 1.16.5) |
+| `item.bucket` | empty_sulfur_cube | `item.bucket.empty` (1.9 to 26.1.2) |
+| `item.bucket` | fill_axolotl, fill_powder_snow | `item.bucket.fill` (1.9 to 1.16.5) |
+| `item.bucket` | fill_fish, fill_tadpole | `item.bucket.fill` (1.9 to 1.12.2) |
+| `item.bucket` | fill_sulfur_cube | `item.bucket.fill` (1.9 to 26.1.2) |
 | `item.bundle` | drop_contents, insert, remove_one | nothing (1.9 to 1.17.1) |
 | `item.bundle` | insert_fail | nothing (1.9 to 1.20.6) |
 | `item.crop` | plant | nothing (1.9 to 1.13.2) |
-| `item.crossbow` | loading_end, loading_middle, loading_start, quick_charge_1, quick_charge_2, quick_charge_3, shoot | nothing (1.9 to 1.13.2) |
+| `item.crossbow` | loading_end, loading_middle, loading_start, quick_charge_1, quick_charge_2, quick_charge_3 | nothing (1.9 to 1.13.2) |
+| `item.crossbow` | shoot | `entity.arrow.*` (1.9 to 1.13.2) |
 | `item.dye` | use | nothing (1.9 to 1.16.5) |
 | `item.glow_ink_sac` | use | nothing (1.9 to 1.16.5) |
 | `item.goat_horn` | sound.0, sound.1, sound.2, sound.3, sound.4, sound.5, sound.6, sound.7 | nothing (1.9 to 1.18.2) |
@@ -547,7 +558,8 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `item.honeycomb` | wax_on | nothing (1.9 to 1.16.5) |
 | `item.horse_armor` | unequip | nothing (1.9 to 1.21.5) |
 | `item.ink_sac` | use | nothing (1.9 to 1.16.5) |
-| `item.lead` | tied, untied | nothing (1.9 to 1.21.5) |
+| `item.lead` | untied | `entity.leashknot.break` (1.9 to 1.12.2); `entity.leash_knot.break` (1.13 to 1.21.5) |
+| `item.lead` | tied | `entity.leashknot.place` (1.9 to 1.12.2); `entity.leash_knot.place` (1.13 to 1.21.5) |
 | `item.lead` | break | `block.stone.*` (1.9 to 1.21.5) |
 | `item.llama_carpet` | unequip | nothing (1.9 to 1.21.5) |
 | `item.lodestone_compass` | lock | nothing (1.9 to 1.15.2) |
@@ -556,13 +568,15 @@ Without the pack, or where it hasn't the sound. By whose sound it is, for the cl
 | `item.ominous_bottle` | dispose | nothing (1.9 to 1.20.4) |
 | `item.saddle` | unequip | nothing (1.9 to 1.21.5) |
 | `item.spear` | attack, lunge_1, lunge_2, lunge_3, use | nothing (1.9 to 1.21.10) |
-| `item.spear` | hit | `block.stone.*` (1.9 to 1.21.10) |
+| `item.spear` | hit | `entity.player.attack.strong` (1.9 to 1.21.10) |
 | `item.spear_wood` | attack, use | nothing (1.9 to 1.21.10) |
-| `item.spear_wood` | hit | `block.stone.*` (1.9 to 1.21.10) |
+| `item.spear_wood` | hit | `entity.player.attack.strong` (1.9 to 1.21.10) |
 | `item.spyglass` | stop_using, use | nothing (1.9 to 1.16.5) |
 | `item.totem` | use | nothing (1.9 to 1.10.2) |
-| `item.trident` | hit | `block.stone.*` (1.9 to 1.12.2) |
-| `item.trident` | hit_ground, return, riptide_1, riptide_2, riptide_3, throw, thunder | nothing (1.9 to 1.12.2) |
+| `item.trident` | hit | `entity.arrow.*` (1.9 to 1.12.2) |
+| `item.trident` | hit_ground | `entity.arrow.hit` (1.9 to 1.12.2) |
+| `item.trident` | return, riptide_1, riptide_2, riptide_3, thunder | nothing (1.9 to 1.12.2) |
+| `item.trident` | throw | `entity.arrow.shoot` (1.9 to 1.12.2) |
 | `item.wolf_armor` | break | `block.stone.*` (1.9 to 1.20.4) |
 | `item.wolf_armor` | crack, damage, repair | nothing (1.9 to 1.20.4) |
 | `music` | under_water | `music.game` (1.9 to 1.12.2) |
