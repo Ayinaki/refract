@@ -24,7 +24,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
 | 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
 | 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In creative, picking a newer block can give another one |
+| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In survival, a middle click on a newer block doesn't take it in hand; with Refract 0.2.0 a middle click on a newer block in creative gives another one |
 | 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; worn copper armor looks like iron armor; with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
 | 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory |
 | 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should; who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4) |
@@ -99,7 +99,8 @@ has seen every one of them there. What was played is in the two columns behind t
 | A nautilus opens its window only with the sneak key held | 1.8 to 1.21.10 | measured |
 | A dialog the server opens is a question in the chat, with words to click | 1.8 to 1.21.5 | measured |
 | With Refract 0.2.0 a dialog the server opens doesn't show | 1.8 to 1.21.5 | measured |
-| In creative, picking a newer block can give another one | 1.8 to 1.21.3 | read in code |
+| In survival, a middle click on a newer block doesn't take it in hand | 1.8 to 1.21.3 | read in code |
+| With Refract 0.2.0 a middle click on a newer block in creative gives another one | 1.8 to 1.21.3 | measured |
 | Lines a plugin adds to the player list can be in another order | 1.8 to 1.21.1 | measured |
 | Worn copper armor looks like iron armor | 1.8 to 1.21.1 | read in code |
 | With Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out | 1.21 to 1.21.1 | measured |
