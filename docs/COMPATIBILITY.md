@@ -28,7 +28,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Lines a plugin adds to the player list can be in another order; worn copper armor looks like iron armor; with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
 | 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory |
 | 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should; who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4) |
-| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser |
+| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser that doesn't show what it would make |
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 95 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
@@ -38,7 +38,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
 | 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 81 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
 | 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
 | 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
@@ -107,7 +107,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory | 1.8 to 1.20.6 | measured |
 | A few newer items stack higher or lower than they should | 1.8 to 1.20.4 | measured |
 | Who blows a goat horn with a melody of the server's data pack hears one of the game's own | 1.19 to 1.20.4 | read in code |
-| A crafter opens as a dispenser | 1.8 to 1.20.2 | measured |
+| A crafter opens as a dispenser that doesn't show what it would make | 1.8 to 1.20.2 | measured |
 | The smithing table opens as a hopper | 1.8 to 1.19.3 | measured |
 | With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |
 | With Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere | 1.8 to 1.19.3 | measured |
@@ -121,7 +121,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | Players see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
 | One click is enough to break candles, amethyst and other small blocks, which are gone when the server is through | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 who walks into one of those small blocks is put back | 1.8 to 1.16.5 | measured |
-| A spyglass doesn't zoom, and using a bundle doesn't empty it | 1.8 to 1.16.5 | read in code |
+| A spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection | 1.8 to 1.16.5 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
