@@ -168,10 +168,7 @@ out. All *read in the client's files* unless it says otherwise.
   ([Behind Velocity](TESTING.md#behind-velocity)).
 - **CI** runs no survival session.
 - **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
-- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
-  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list. It is the game's own (*read in the client's
-    files*). A dropped item comes in two packets, the entity and then its data with the stack, and 1.8.9 takes in what has arrived once a frame. If only the first is there, it draws the item as a stone
-    block for that frame and logs this. No rule lets the line through yet.
+- **An error in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves it out on most versions. The other parts of those visits passed.
   - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
     every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
     Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.

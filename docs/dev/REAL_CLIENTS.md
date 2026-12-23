@@ -69,7 +69,11 @@ in the client's log but those a client without an account always has (`ITS_OWN` 
 That is `Stop: Invalid name parameter.`, and up to 1.13.2 `Error in class 'Source'` with `Channel null in method 'stop'`: word for word, from the sound engine's own thread, within five seconds of a change of world, and only on the versions
 that have said it on Mojang's own server without Refract (`SOUND_ENGINE` in the same file has them, with the runs). There it came 10 times in 2,200 changes. Each report counts these lines on every version, and the run's table says how often they came in all visits
 together, so that one can see if it becomes more. On any other version the line is an error. When it is all that was wrong, the report says where it was seen without Refract, and the visit is played once more: the second one counts, and
-the first is beside it in `refract-first`. A visit says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
+the first is beside it in `refract-first`.
+Up to 1.10.2 a game that draws a frame between the two packets a dropped item comes in says `Item entity <id> has no item?!`, and shows a block of stone for that frame. It does so on Mojang's own server too, for one item in 2,000
+to 30,000 that come into sight (`LATE_ITEM` in the same file has the versions and the runs). So the line is let through on those versions when it is no more than one frame of an item, which is three lines, and no more than two items of a visit. The report counts
+them. An item that waits longer, or never hears what it is, turns the visit red. What this can't see: a fault of ours that keeps one or two items waiting for a single frame.
+A visit says what went wrong, not why: with nothing set up there is no trace. Play the same part as a scene with the usual settings for that.
 
 #### What the pictures are compared with
 
