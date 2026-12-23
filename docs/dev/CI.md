@@ -154,6 +154,12 @@ its own branch or `main` has stored**, never another branch's. So `main` stores,
 **Nothing is built twice from the same sources.** The sum in the last two is made from what is in the sources, the compiler and, for the plugin, the Calcite that packs it (`built-key.sh`), and
 not from the commit. So a branch that changes a test or a page takes the files of `main`, and a second run on a branch those of the first. A release is always built.
 
+**The translator is linked without ThinLTO** (`CALX_LTO=0`), here as in `check.js`. On four machines that each did both (run 51237426200, 23 December) a build after one comment more in `engine/wire.calx` went from 18 to 26 seconds
+down to 1 to 2, all ten sweeps together took 5 to 8 seconds longer, and every sweep said the same. So the sweeps no longer see the engine as the optimized link leaves it. The plugin still goes through it, and the bots,
+the visits and the round before a release play that one.
+
+**Windows links on all processors already.** One thread took 262 seconds against 217 (run 51208240954), and leaving out the line numbers 171 against 138 (run 51208705376), so neither was kept.
+
 After each push to `main` the job `tidy` runs `.github/scripts/tidy-caches.mjs`. It deletes all of Calx's builds but the
 two newest of each system and kind, all finished files but the two newest of each kind on each branch, and every copy a branch keeps of something `main` has. To see what it would delete:
 
