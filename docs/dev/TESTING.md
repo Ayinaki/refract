@@ -439,7 +439,7 @@ translation error, a plugin time-budget fault, an incomplete bot session or a mi
 clean leave fails the run. Use the separate schema validator to check packet layouts.
 
 `--at-once 4` plays four versions at the same time, each in a process and on a server of its own, on the port slots from
-the given one on. That is for GitHub's machines, where 13 versions take under three minutes instead of eight. Most of a session is waiting: 20 seconds of it
+the given one on. `--part 1/2` plays the first of two shares of the versions, for two machines. That is for GitHub's machines, where 13 versions take under three minutes instead of eight. Most of a session is waiting: 20 seconds of it
 for a keep-alive. On your own machine leave it at one while others work there.
 
 These bots say no when Refract offers them its pack, so the newer blocks stay the stand-ins the stages know. An offer has to be answered: whoever joins while the packs are made waits
@@ -1433,7 +1433,7 @@ node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --gam
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
 `--games`; they may not go in the repository, a cache or an artifact. In a folder that is kept, a game that got the same packets before isn't asked again, and what it said then counts: after a change in one step only the
-games that get something else are started. The join is kept there too, for the same Calcite, as no two are alike. Two games with all 66,000 packets took 71 seconds and then 16 (23 December). `--packet '^none$'` looks at the join alone. It runs every night and in the round before a release. To run it for a branch, on two machines:
+games that get something else are started. The join is kept there too, for the same Calcite, as no two are alike. Two games with all 66,000 packets took 71 seconds and then 16 (23 December). `--packet '^none$'` looks at the join alone. It runs every night and in the round before a release. To run it for a branch, on three machines:
 
 ```sh
 gh workflow run reads.yml --ref <branch>
