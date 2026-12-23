@@ -30,7 +30,7 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 | 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should; who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4); with Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used |
 | 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser that doesn't show what it would make |
 | 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
+| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 85 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | With Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind (1.19.4) |
 | 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 84 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 95 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; the game doesn't show a brush at work |
 | 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull |
 | 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 82 % | 🟩 100 % | 🟨 80 % | 🟩 92 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
@@ -109,6 +109,7 @@ has seen every one of them there. What was played is in the two columns behind t
 | Who blows a goat horn with a melody of the server's data pack hears one of the game's own | 1.19 to 1.20.4 | read in code |
 | With Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used | 1.8 to 1.20.4 | measured |
 | A crafter opens as a dispenser that doesn't show what it would make | 1.8 to 1.20.2 | measured |
+| With Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind | 1.19.4 | measured |
 | The smithing table opens as a hopper | 1.8 to 1.19.3 | measured |
 | With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |
 | With Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere | 1.8 to 1.19.3 | measured |
