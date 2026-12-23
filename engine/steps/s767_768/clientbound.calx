@@ -36,16 +36,6 @@ const EVENT_BRUSHED: i32 = 3008
 /// The `stat_type` registry IDs (the same in both reports): `mined` (0) counts blocks,
 /// `crafted` (1) to `dropped` (5) items, `killed` (6) and `killed_by` (7) entity types.
 
-/// `player_info` actions (`ClientboundPlayerInfoUpdatePacket.Action` of the 1.21.3 jar, bit =
-/// 1 << ordinal): 1.21.2 appended `update_list_order` (0x40, a VarInt) to 1.21.1's six.
-const ADD_PLAYER: u8 = 0x01
-const INITIALIZE_CHAT: u8 = 0x02
-const UPDATE_GAME_MODE: u8 = 0x04
-const UPDATE_LISTED: u8 = 0x08
-const UPDATE_LATENCY: u8 = 0x10
-const UPDATE_DISPLAY_NAME: u8 = 0x20
-const UPDATE_LIST_ORDER: u8 = 0x40
-
 /// `respawn`'s flag for a player who keeps their entity data (`KEEP_ENTITY_DATA`).
 const KEEP_ENTITY_DATA: u8 = 0x02
 
@@ -118,6 +108,7 @@ impl Handler<Store> for Login {
     fn run(ctx: mut Ctx<Store>) ! Error {
         ctx.store.entities.clear()
         ctx.store.sizes.clear()
+        ctx.store.lines.clear()
         try ctx.r.copy_to(mut ctx.w, 5usize)
         let n = try ctx.r.count(MAX_LIST)
         ctx.w.varint(i32.wrap(n))
@@ -163,82 +154,6 @@ impl Handler<Store> for UpdateTime {
         let time = try ctx.r.i64()
         let ticks = try ctx.r.bool()
         ctx.w.i64(if ticks { time } else if time == 0 { -1 } else { -time })
-    }
-}
-
-/// `player_info` (vanilla `player_info_update`): `update_list_order` goes, with the VarInt it adds
-/// to each entry. A packet with no other action is dropped.
-pub struct PlayerInfo {}
-
-impl Handler<Store> for PlayerInfo {
-    fn run(ctx: mut Ctx<Store>) ! Error {
-        let actions = try ctx.r.u8()
-        if (actions & UPDATE_LIST_ORDER) == 0 {
-            ctx.pass()
-            return
-        }
-        let kept = actions & 0x3F
-        if kept == 0 {
-            return
-        }
-        var out = Writer.new()
-        out.u8(kept)
-        let n = try ctx.r.count(MAX_LIST)
-        out.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            try ctx.r.copy_to(mut out, 16usize)
-            try player_entry(mut ctx.r, mut out, kept)
-            _ = try ctx.r.varint()
-        }
-        ctx.to_client("player_info", out)
-    }
-}
-
-// The data of one `player_info` entry for the actions in `actions`, in their order.
-fn player_entry(r: mut Reader, w: mut Writer, actions: u8) ! Error {
-    if (actions & ADD_PLAYER) != 0 {
-        w.string(try r.string(16), 16)
-        let n = try r.count(MAX_LIST)
-        w.varint(i32.wrap(n))
-        for _ in 0usize..n {
-            w.string(try r.string(MAX_STRING), MAX_STRING)
-            w.string(try r.string(MAX_STRING), MAX_STRING)
-            let signed = try r.present()
-            w.present(signed)
-            if signed {
-                w.string(try r.string(MAX_STRING), MAX_STRING)
-            }
-        }
-    }
-    if (actions & INITIALIZE_CHAT) != 0 {
-        let has = try r.present()
-        w.present(has)
-        if has {
-            // Session ID, key expiry, public key, key signature.
-            try r.copy_to(mut w, 24usize)
-            let key = try r.count(512usize)
-            w.varint(i32.wrap(key))
-            try r.copy_to(mut w, key)
-            let signature = try r.count(4096usize)
-            w.varint(i32.wrap(signature))
-            try r.copy_to(mut w, signature)
-        }
-    }
-    if (actions & UPDATE_GAME_MODE) != 0 {
-        w.varint(try r.varint())
-    }
-    if (actions & UPDATE_LISTED) != 0 {
-        try r.copy_to(mut w, 1usize)
-    }
-    if (actions & UPDATE_LATENCY) != 0 {
-        w.varint(try r.varint())
-    }
-    if (actions & UPDATE_DISPLAY_NAME) != 0 {
-        let has = try r.present()
-        w.present(has)
-        if has {
-            try copy_nbt(mut r, mut w)
-        }
     }
 }
 
@@ -1201,7 +1116,7 @@ impl Handler<Store> for Advancements {
     }
 }
 
-fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
+pub fn copy_nbt(r: mut Reader, w: mut Writer) ! Error {
     try copy(mut r, mut w, Form.Nameless, Form.Nameless)
 }
 
