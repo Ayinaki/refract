@@ -89,6 +89,7 @@ import textures.sounds.{Newer, newer_for}
 import types.sound.{Names as SoundNames, sound_names}
 import whole.{Known, Packets, TRIP_WORK, Stack, Whole, arrived, leaving, mend, noted, number, stack_packets}
 import wire.{LARGE, NO_LIMIT, Position, Reader, WireError, Writer, roomy}
+import unheard.{Ear, Unheard, unheard}
 import world_events.{Chance, WorldEvents, world_events}
 
 /// What a translator does about packets its chain doesn't handle.
@@ -270,6 +271,8 @@ struct Routes {
     events: WorldEvents?
     // What it shows its own way of an explosion, or none if it shows all of it as the newest game does.
     blasts: Explosions?
+    /// What the client's game leaves to the server and today's server to the game.
+    unheard: Unheard?
     // The IDs of `IN_STAGES` in play on the server's side.
     in_stages: List<i32>
     // By ID in play on the server's side: whether anything here looks at the packet before the steps do. Most pass at once.
@@ -652,6 +655,12 @@ impl Atlas {
         if let b = blasts {
             if b.explosion >= 0 { fast[play][usize.wrap(b.explosion)] = -1 }
         }
+        let quiet = unheard(client, server, nodes[top].value.names[play])
+        if let q = quiet {
+            for id in q.watched() {
+                if id >= 0 { fast[play][usize.wrap(id)] = -1 }
+            }
+        }
         let digs = dig_speeds(client, server, nodes[top].value.names[play], nodes[top].value.names[back])
         if let d = digs {
             for id in d.watched() {
@@ -717,6 +726,7 @@ impl Atlas {
             if let s = sounds { looks = looks or s.watched().contains(id) }
             if let e = events { looks = looks or id == e.event }
             if let b = blasts { looks = looks or id == b.explosion }
+            if let q = quiet { looks = looks or q.watched().contains(id) }
             if let c = clicks { looks = looks or c.watched().contains(id) }
             if let p = stacks { looks = looks or p.carries(id) }
             if let m = ridden { looks = looks or m.watches(id) }
@@ -728,7 +738,7 @@ impl Atlas {
             if let e = first_chunks { looks = looks or e.watched().contains(id) }
             looked_at.push(looks)
         }
-        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, blasts: blasts, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
+        let routes = Shared(Routes { dir: dir, nodes: nodes, steps: steps, fast: fast, legs: legs, stand_ins: mobs, stacks: stacks, dig_speeds: digs, clicks: clicks, picks: picked, pours: poured, spyglass: looked, steady: steadied, checksums: summed, sounds: sounds, events: events, blasts: blasts, unheard: quiet, mounts: ridden, early: first_chunks, in_stages: in_stages, looked_at: looked_at, unhandled: missing, stubs: stubs })
         self.route_keys.push(key)
         self.routes.push(routes.copy())
         return routes
@@ -1021,6 +1031,7 @@ pub struct Translator {
     poured: Poured = Poured {}
     // What the player looks through, for `spyglass`.
     eye: Eye = Eye {}
+    ear: Ear = Ear {}
     // What the client shows, for `steady`.
     shown: Shown
     // What the client can only name by its checksum.
@@ -1474,7 +1485,7 @@ impl Translator {
         let entry = self.entry(way)
         if way == Bound.Clientbound and self.session.state(entry, way) == State.Play {
             // Nothing below sees a packet that isn't in `looked_at`, but for one about a mob that waits (`early`).
-            if not self.arrivals.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
+            if not self.arrivals.waits() and not self.ear.waits() and id >= 0 and usize.wrap(id) < self.routes.value.looked_at.len() and not self.routes.value.looked_at[usize.wrap(id)] {
                 self.deliver(entry, way, id, body, 0, mut out)
                 return
             }
@@ -1483,6 +1494,7 @@ impl Translator {
                 return
             }
             let known = self.keep_early(id, body) else return
+            for p in self.add_sounds(id, known) { self.enter(way, p.id, p.body.copy(), mut out) }
             if let instead = self.tell_event(id, known) {
                 for p in instead { self.enter(way, p.id, p.body.copy(), mut out) }
                 return
@@ -1503,6 +1515,7 @@ impl Translator {
                 // A server that leaves Play sends everything anew when it is back.
                 self.whole = none
                 self.arrivals.clear()
+                self.ear = Ear {}
             }
         }
     }
@@ -1529,6 +1542,14 @@ impl Translator {
                 self.enter(Bound.Clientbound, p.id, p.body.copy(), mut out)
             }
         }
+    }
+
+    // What the client hears ahead of the server's packet `id` that its game would wait for.
+    fn add_sounds(mut self, id: i32, body: List<u8>) -> List<Sent> {
+        let routes = self.routes.copy()
+        let quiet = routes.value.unheard else return []
+        if not self.ear.waits() and not quiet.watched().contains(id) { return [] }
+        return quiet.hears(mut self.ear, self.hands, id, body, mut self.chance)
     }
 
     // What the client gets in place of the server's packet `id` if that is a world event its game doesn't know, or an explosion it would

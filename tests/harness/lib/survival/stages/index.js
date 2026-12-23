@@ -91,6 +91,7 @@ import border from './border.js'
 import map from './map.js'
 import explorerMap from './explorer-map.js'
 import sounds from './sounds.js'
+import ownSounds from './own-sounds.js'
 import hoard from './hoard.js'
 
 export const STAGES = [
@@ -174,5 +175,5 @@ export const STAGES = [
   border,
   map,
   explorerMap,
-  sounds
+  sounds, ownSounds
 ]
