@@ -500,6 +500,7 @@ run(async () => {
     if (scene.operator) operator = NAME
     for (const id of scene.beside ?? []) beside.push(path.join(path.dirname(path.resolve(values.plugin)), `${id}.calcite`))
     if (scene.subtitles) options.showSubtitles = true
+    if (scene.max_fps) options.maxFps = scene.max_fps
     if (asksWhatIsHeard(scene)) listens = true
     if (scene.own && pack) pack.changes = scene.own
     return sceneFrom(scene)

@@ -19,8 +19,8 @@ repository, the plugin file, a release, a CI cache or an artifact, screenshots w
   Minecraft's own models and textures.
 - **On 1.9 to 1.13.2 nearly every one has too**: 880 of 896 on 1.13.2 and all but 16 or 17 of about 1,050 on the older ones. A block, food or anything
   else the game itself does something with is [its stand-in while the player holds it](#in-the-hand), because being usable goes before looks.
-- **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 250 of the 713 blocks it lacks as they are, 1.14.4 242 of 635, 1.16.5
-  208 of 548, 1.18.2 161 of 413, 1.20.1 114 of 308, 1.21.1 71 of 251, 1.21.11 44 of 145 and 26.3 16 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
+- **Blocks are harder.** A game has only so many states to spare. 1.13.2 shows 250 of the 713 blocks it lacks as they are, 1.14.4 248 of 635, 1.16.5
+  213 of 548, 1.18.2 164 of 413, 1.20.1 115 of 308, 1.21.1 72 of 251, 1.21.11 44 of 145 and 26.3 16 of 25: full cubes, leaves, plants, flat things, doors, trapdoors and fence gates. Most stairs
   and slabs, all walls and fences, and everything a game draws in code can't have their look. [BLOCK_LOOKS](../BLOCK_LOOKS.md) lists every
   block with the reason.
 - **On 1.8 to 1.12.2 there is room for few.** 1.8.9 shows 59 of the 948 blocks it lacks and 1.12.2 52 of 863, those that
@@ -130,7 +130,8 @@ Two slabs on each other are drawn as the whole block of their material. Where th
 takes no state from anyone. One slab alone stays a stand-in, so such a slab isn't counted among the blocks that are shown.
 
 What a real block loses by lending states: a note block's particle keeps its color, but up to 1.18.2 nothing else says what its instrument is. Leaves, honey,
-signals and ages show nowhere.
+signals and ages show nowhere. Carrots, potatoes and nether wart look the same at two to three ages in a row, so all but one of those can be lent. The outline of a young crop is a little lower or higher
+than the picture then, as the game has it at the age it is sent as.
 
 **Fire carries only fire.** A fire counts up to its end without showing it, so fire on the ground has 15 states to spare up to 26.3. Soul fire has one of them on 1.13 to 1.15.2, and is blue there. It gives fire's light,
 15 and not 10, as its stand-in always did. Nothing else goes there, because the game has it crackle, smoke and glow.
@@ -152,6 +153,15 @@ stripped pale oak log. On the others nothing is left for it to do.
 The order is a rule too (`wanted.js`): first what the ground is made of, then what stands on it or lies in it, both by the newest game's own files for making worlds,
 then what is crafted, then the rest. Within each, the more of those files name a block for each state it takes, the earlier it comes: a crystal that needs twelve states waits for twelve plants
 that need one.
+
+From 1.14 on there are three rules more:
+
+- **A block moves over for another.** When there is nothing left that a block can go on, the tool looks whether one that already has a carrier would do as well, or nearly, on another kind,
+  and moves it there (`squeezed` in `match.js`). It never takes a look away from a block that came earlier.
+- **Moss, lichen and veins may show on fewer sides** (`fewer.js`). A glow lichen has 64 looks, one for each set of sides it is on. Where there is no room for all, it goes with two sides or one, and what is
+  left over in the end is given back to those that began with fewer. The side that shows is always one it is on, and BLOCK_LOOKS says for each version which blocks this is about.
+- **A block no higher than a carpet may go on something without a body.** The player's game then has them stand a pixel lower than the server does, and the engine tells the server the height it expects
+  (`engine/gen/obstacles.calx`).
 
 ### 1.8 to 1.12.2
 
@@ -534,6 +544,7 @@ What was looked at:
 | **A middle click in creative** in Mojang's own 1.8.9, 1.12.2, 1.13.2, 1.16.5, 1.19.2, 1.20.4, 1.21.3 and 26.4.1 with the pack, and 1.8.9, 1.12.2, 1.16.5 and 1.21.1 without (scene `pick-block.json`, runs 51206008287 and 51206012433, each picture read, and the server asked what is in the hotbar) | Right on all: poplar planks, stairs and a slab, sulfur bricks, deepslate, a copper chest, a lantern and a cherry log come to the hotbar as themselves, and dirt as dirt. A second click on sulfur bricks takes the ones that are there, also when the hotbar is full, and they are put down as sulfur bricks |
 | **Blocks the best axe breaks at a touch** in Mojang's own 1.19.2, 1.19.4 and 1.20.1 beside 26.4.1 (scene `one-touch.json`, run 51195532594, all 19 pictures of each read) | They look the same, but for the poplar button, which stays a stand-in. A stripped log, wood, a bookshelf and three logs behind each other break at the touch, and a sniffer egg cracks and breaks, all as in 26.4.1, and so do sand, a plate and the button by hand. A crafter, which an axe isn't meant for, flickered until its time was up. Since the second try goes at the server's speed (run 51202341182, 1.19.2, 1.20.1 and 1.20.4) it cracks and comes loose |
 | **A click on every block that isn't a whole one**, up to four places of it on each kind of block it goes as, in Mojang's own client with stone around it, which has to be whole afterwards (scene `clicks-on-looks.json`, runs 51073581908, 51074564254, 51075546029, 51076878183 and 51081581816) | Every click landed on it and on nothing else: 32 blocks on 1.8.9, 24 on 1.9.4, 1.10.2, 1.11.2 and 1.12.2, 89 on 1.13, 86 on 1.13.2, 75 on 1.14.4, 71 on 1.16.5, 76 on 1.18.2, 61 on 1.19.2 and 1.19.3, 53 on 1.19.4, 57 on 1.20.4, 56 on 1.21.1 and 31 on 1.21.11 |
+| **Moss, lichens, veins and what moved to make room for them**, in Mojang's own client | Pictures of 1.14.4 and 1.16.5 (run 51204836874, scene `new-blocks.json`, the pages with moss carpet, pale moss, glow lichen, sculk veins, resin, trapdoors and planks read): right. Clicks (scene `clicks-on-looks.json`) on 1.14.4, 1.16.5, 1.18.2 and 1.19.2 (run 51204836896), 1.20.1 and 1.21.1 (run 51203785055): each landed on the block and on nothing else |
 | **The same on 0.2.0's packs**, to see that the test finds a miss (run 51071200542) | It names three of four places of leaf litter and both ages of a torchflower crop on 1.19.2, and the spore blossom on 1.16.5. The same places in 26.4.1 all land, so the test points right |
 | **What that changed in the packs**, beside 26.4.1 (runs 51057747923, 51060544250 and 51064670278, each block that changed read in up to four of its states, and the 60 least alike looks of each game; compared: 1,090 looks on 1.14.4, 1,173 on 1.16.5, 1,321 on 1.18.2, 1,190 on 1.19.2, 1,177 on 1.19.3, 1,086 on 1.19.4, 679 on 1.20.4, 685 on 1.21.1 and 396 on 1.21.11) | Right, with the same differences as before |
 | **Playing with those packs**: bots on 1.14.4, 1.16.5, 1.18.2, 1.19.2 and 1.19.3 (run 51055620235, the first seven stages) | Verified end to end, with 3,798, 3,858, 4,445, 3,886 and 3,712 states in the chunks, none wrong. So are 1.14.4, 1.15.2, 1.19.4, 1.20.4, 1.21.1 and 1.21.11 with the packs in the recipe's new form (run 51064670278), with 3,798, 3,724, 3,431, 1,716, 1,714 and 1,016 |
