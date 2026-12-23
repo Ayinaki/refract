@@ -31,7 +31,7 @@ pub fn step() -> Step {
         t.rewrite_as<AddPack>(down, state, cb, "add_resource_pack", "resource_pack_send")
         t.discard(down, state, cb, "remove_resource_pack")
         t.rewrite<UpdateTags>(down, state, cb, "tags")
-        t.rewrite<PackAnswer>(down, state, sb, "resource_pack_receive")
+        t.custom<PackAnswer>(down, state, sb, "resource_pack_receive")
     }
     t.rewrite<Text>(down, config, cb, "disconnect")
     t.rewrite<FeatureFlags>(down, config, cb, "feature_flags")
@@ -67,6 +67,8 @@ pub fn step() -> Step {
     t.custom<SpawnEntity>(down, play, cb, "spawn_entity")
     t.custom<RemoveEntities>(down, play, cb, "entity_destroy")
     t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+    // A minecart's block is at 11. A lit TNT's (9) is no plain entry.
+    t.plain_below(down, play, cb, "entity_metadata", 11)
     t.custom<ContainerClose>(down, play, cb, "close_window")
     t.custom<ContainerSetData>(down, play, cb, "craft_progress_bar")
 
@@ -74,6 +76,7 @@ pub fn step() -> Step {
     t.rewrite<BlockChange>(down, play, cb, "block_change")
     t.rewrite<MultiBlockChange>(down, play, cb, "multi_block_change")
     t.rewrite<Chunk>(down, play, cb, "map_chunk")
+    t.through<Chunk>("map_chunk")
     t.custom<BlockEntityData>(down, play, cb, "tile_entity_data")
     t.rewrite<LevelEvent>(down, play, cb, "world_event")
     t.rewrite<BlockAction>(down, play, cb, "block_action")

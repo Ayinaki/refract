@@ -6,17 +6,20 @@ module steps.s765_766.clientbound
 import nbt.tag.{Form, copy, read, write}
 import std.nbt.{Tag}
 import steps.s765_766.blocks.{entity_down}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s765_766.items.{Stack, read_cost, read_stack, slot_down, write_slot}
 import steps.s765_766.particles.{ENTITY_EFFECT_765, EXPLOSION_765, Particle, read_particle, rgb, write_particle}
 import steps.s765_766.store.{AREA_EFFECT_CLOUD_766, BOGGED_766, FALLING_BLOCK_766, HORSE_766, LLAMA_766, OMINOUS_ITEM_SPAWNER_766, Store, TRADER_LLAMA_766, named, plain}
 import steps.s765_766.names.{DYES, RECIPE_SERIALIZERS}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.map_marks.{older_mark}
 import types.sound.{sound_held}
 import types.stats
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -311,7 +314,7 @@ impl Handler<Store> for LevelParticles {
 
 /// The sounds of the game's own explosions, by their 1.20.6 numbers. 1.20.3 and 1.20.4 read the sound of an explosion as a
 /// name, never as a number (`ClientboundExplodePacket` of the 1.20.4 jar), and have the recordings of the last two under
-/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older play one sound for every explosion.
+/// these names, but no number for them (`mappings.sounds`, `BY_NAME`). 1.20.2 and older get no explosion at all (`explosions`).
 const BLASTS: [(i32, str); 3] = [(576, "minecraft:entity.generic.explode"), (198, "minecraft:entity.breeze.wind_burst"), (1526, "minecraft:entity.wind_charge.wind_burst")]
 /// The game's name for no sound at all.
 const SILENCE: str = "minecraft:intentionally_empty"
@@ -491,6 +494,15 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// A cloud's color is among its first entries in 1.20.4, and so is what a spawner's item is shown as.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        let kind = store.entities.get(entity) ?? -1
+        return if kind == AREA_EFFECT_CLOUD_766 or kind == OMINOUS_ITEM_SPAWNER_766 { Seen.Full } else { Seen.Same }
+    }
+}
+
 // Reads a list of particles and gives the mean colour of its `entity_effect` ones (RGB), or 0.
 fn mixed_colour(s: Store, r: mut Reader) -> i32 ! Error {
     let n = try r.count(MAX_LIST)
@@ -620,31 +632,47 @@ impl Handler<Store> for Chunk {
         try ctx.r.copy_to(mut ctx.w, 8usize)
         try copy(mut ctx.r, mut ctx.w, Form.Nameless, Form.Nameless)
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
-        try sections(ctx.store.down, mut data, mut out)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections(ctx.store.down, mut ctx.r, mut ctx.w)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
-        var entities = Writer.new()
-        var kept = 0
-        for _ in 0usize..n {
-            // Packed x and z, y.
-            let head = try ctx.r.bytes(3usize)
-            let kind = try ctx.r.varint()
-            let tag = try read(mut ctx.r, Form.Nameless)
-            if kind == VAULT_766 {
-                continue
-            }
-            entities.raw(head)
-            entities.varint(kind)
-            try entity_tag(ctx.store, mut entities, tag)
-            kept += 1
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(entities.into_bytes())
+        var written = Writer.new()
+        ctx.w.varint(try entities(ctx.store, n, mut ctx.r, mut written))
+        ctx.w.raw(written.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk that 1.20.4 has too, and gives how many those are.
+fn entities(store: Store, n: usize, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    var kept = 0
+    for _ in 0usize..n {
+        // Packed x and z, y.
+        let head = try r.bytes(3usize)
+        let kind = try r.varint()
+        let tag = try read(mut r, Form.Nameless)
+        if kind == VAULT_766 {
+            continue
+        }
+        w.raw(head)
+        w.varint(kind)
+        try entity_tag(store, mut w, tag)
+        kept += 1
+    }
+    return kept
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try entities(store, usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

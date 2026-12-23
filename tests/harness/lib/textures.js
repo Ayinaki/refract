@@ -14,7 +14,7 @@ import { repoRoot } from './paths.js'
 import { portsFor } from './ports.js'
 import { onCleanup } from './proc.js'
 import { JOINED, besideOwn, looksIntoOwn, ownPack, packFor, serveOwn } from './real-client/packs.js'
-import { faultLines } from './survival/diagnostics.js'
+import { faultLines, overBudget } from './survival/diagnostics.js'
 import { MineflayerDriver } from './survival/driver-mineflayer.js'
 import { ModernDriver } from './survival/driver-modern.js'
 import { ServerView } from './survival/server.js'
@@ -49,11 +49,13 @@ const SCENE = [
 function lentOn (protocol) {
   const { looks, real } = shownOn(protocol)
   const name = id => stateText(id).split('[')[0]
-  const as = new Map(looks.map(([newer, on]) => [on, newer]))
+  // The server takes the signal from what has none, uproots a creaking heart without its logs, and shuts a vault nobody stands at.
+  const stays = id => !/powered=true|creaking_heart_state=(awake|dormant)|vault_state=(active|unlocking|ejecting)/.test(stateText(id))
+  const as = new Map(looks.filter(([newer]) => stays(newer)).map(([newer, on]) => [on, newer]))
   const all = new Map()
   for (const [id, twin] of real) {
     const pair = [as.get(id), id]
-    if (as.has(id) && name(id) !== name(twin) && !all.has(name(id)) && !pair.some(p => /waterlogged=true/.test(stateText(p)))) all.set(name(id), pair)
+    if (as.has(id) && name(id) !== name(twin) && !all.has(name(id)) && pair.every(p => stays(p) && !/waterlogged=true/.test(stateText(p)))) all.set(name(id), pair)
   }
   return [...all.values()]
 }
@@ -70,9 +72,11 @@ export const ITEMS = [
   ['warden_spawn_egg', 1372]
 ]
 
-// From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword.
-const byWear = protocol => protocol > 47 && protocol < 477
-const STACK = /^diamond_sword:[1-9]\d* unbreakable$/
+// From 1.9 to 1.13.2 how worn an item is tells its look (tools/textures/worn.js). What stacks goes as a diamond sword, or
+// as a tool if it is its usual stand-in in the hand.
+export const byWear = protocol => protocol > 47 && protocol < 477
+export const STACK = /^diamond_sword:[1-9]\d* unbreakable$/
+export const RESTING = /^diamond_(pickaxe|axe|shovel|hoe):[1-9]\d* unbreakable$/
 
 // [item, what it goes as with how much wear, what the server must still have]. The disc's number depends on what
 // else goes as a stone sword.
@@ -91,7 +95,7 @@ const WORN = [
 // stones with a silverfish in them lend theirs, and what goes as another item is read from the table, as with the blocks.
 export function dressedItem ([item, id], protocol, usual) {
   const as = shownOn(protocol).items.get(item)
-  if (byWear(protocol) && as === 'diamond_sword') return STACK
+  if (byWear(protocol) && as?.startsWith('diamond_')) return as === 'diamond_sword' ? STACK : RESTING
   if (protocol < 393) {
     if (!as) return usual
     const number = below(protocol, 'item')[itemId(as)]
@@ -236,13 +240,47 @@ async function visit ({ server, port, protocol, answer, hides, username, trace, 
       if (got?.name !== item || got.count !== 3 || Object.keys(got.components).length) report.problems.push(`after a click the server has ${JSON.stringify(got)}, not 3 ${item}`)
     }
     report.moved = Object.fromEntries(ITEMS.map(([item], i) => [item, stackLook(client, 9 + i)]))
-    if (byWear(protocol) && answer && ANSWERS[answer].look) await wornItems(client, server, report, hides)
+    if (byWear(protocol) && answer && ANSWERS[answer].look) {
+      await handItems(client, server, report)
+      await wornItems(client, server, report, hides)
+    }
     client.alive()
     return { client, report }
   } catch (e) {
     report.problems.push(e.message)
     return { client, report }
   }
+}
+
+// A block that is its usual stand-in in either hand and itself everywhere else, as the player takes another slot, throws
+// one away, and moves it. `report.hand` gets [when, what is seen, whether it is in a hand].
+const IN_HAND = 'moss_block'
+async function handItems (client, server, report) {
+  const look = slot => stackLook(client, slot)
+  const hand = report.hand = []
+  const see = async (when, slots) => {
+    await sleep(400)
+    for (const [slot, held] of slots) hand.push([`${when}, slot ${slot}`, look(slot), held])
+  }
+  await client.select(0)
+  for (const slot of [36, 37, 45]) await server.setSlot(slot, IN_HAND, 3)
+  await see('at first', [[36, true], [37, false], [45, true]])
+  await client.select(1)
+  await see('with the next slot in the hand', [[36, false], [37, true], [45, true]])
+  client.dropHeld(false)
+  await client.select(0)
+  await see('once one is thrown away', [[36, true], [37, false]])
+  const left = client.bot.inventory.slots[37]?.count
+  await client.click(36)
+  await sleep(120)
+  await client.click(27)
+  await see('moved to the pack', [[27, false]])
+  const has = await server.inventory()
+  for (const [slot, count] of [[27, 3], [37, 2], [45, 3]]) {
+    if (has[slot]?.name !== IN_HAND || has[slot].count !== count || Object.keys(has[slot].components).length) report.problems.push(`the server has ${JSON.stringify(has[slot])} in slot ${slot}, not ${count} ${IN_HAND}`)
+  }
+  if (left !== 2) report.problems.push(`${left} ${IN_HAND} are left of 3 once one is thrown away`)
+  for (const slot of [27, 37, 45]) await server.setSlot(slot, 'air', 1)
 }
 
 // The same for items told by their wear, which must not change what the server has.
@@ -270,12 +308,12 @@ async function wornItems (client, server, report, hides) {
   }
 }
 
-// `plain` holds the items and blocks that keep their usual look all the same.
-function expect (report, protocol, dressed, usual, plain = new Set()) {
+// `plain` has the items and the blocks that keep their usual look all the same. The two go by different files of the pack.
+function expect (report, protocol, dressed, usual, plain = { items: new Set(), blocks: new Set() }) {
   for (const row of SCENE) {
     const [block] = row
     const seen = report.blocks?.[block]
-    const why = dressed && !plain.has(block) ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
+    const why = dressed && !plain.blocks.has(block) ? dressedProblem(row, protocol, seen, usual.blocks[block]) : seen === usual.blocks[block] ? null : `expected ${usual.blocks[block]}`
     if (why) report.problems.push(`${block} shows as ${seen}, ${why}`)
   }
   // Without its look a newer block is what it usually is, and with it the real one mustn't show the same.
@@ -289,16 +327,21 @@ function expect (report, protocol, dressed, usual, plain = new Set()) {
     if (look ? one === other : one !== usual.lent[pair][0]) report.problems.push(`${newer} shows as ${one}, and ${real} as ${other}`)
   }
   // The server's own pack changes one file, and that is no reason to hide the rest.
-  if (dressed && kept < (plain.size ? lent.length / 2 : lent.length)) report.problems.push(`only ${kept} of ${lent.length} blocks have their look`)
+  if (dressed && kept < (plain.blocks.size + plain.items.size ? lent.length / 2 : lent.length)) report.problems.push(`only ${kept} of ${lent.length} blocks have their look`)
   for (const row of ITEMS) {
     const [item] = row
-    const want = dressed && !plain.has(item) ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
+    const want = dressed && !plain.items.has(item) ? dressedItem(row, protocol, usual.items[item]) : usual.items[item]
     for (const when of ['items', 'moved']) {
       const seen = report[when]?.[item]
       if (want instanceof RegExp ? !want.test(seen) : seen !== want) report.problems.push(`${item} (${when}) shows as ${seen}, expected ${want}`)
     }
   }
-  const worn = Object.values(report.items ?? {}).filter(seen => STACK.test(seen))
+  if (dressed) {
+    for (const [when, seen, held] of report.hand ?? []) {
+      if (held ? seen !== usual.items[IN_HAND] : !RESTING.test(seen)) report.problems.push(`${IN_HAND} ${when} shows as ${seen}, expected ${held ? usual.items[IN_HAND] : RESTING}`)
+    }
+  }
+  const worn = Object.values(report.items ?? {}).filter(seen => STACK.test(seen) || RESTING.test(seen))
   if (new Set(worn).size !== worn.length) report.problems.push(`two items share a look: ${worn.join(', ')}`)
 }
 
@@ -306,7 +349,7 @@ function expect (report, protocol, dressed, usual, plain = new Set()) {
 const HELD = 30000
 
 /** Has `client` download each pack it is offered and say so, as a game does whose player said yes. `took` hears of each. */
-function takePacks (client, took = () => {}) {
+export function takePacks (client, took = () => {}) {
   const modern = client.protocol > 775
   const offered = async offer => {
     const reply = result => (modern ? client.client.send.bind(client.client) : client.wire.write.bind(client.wire))('resource_pack_receive', { hash: offer.hash, uuid: offer.uuid, result })
@@ -435,7 +478,7 @@ export async function runUpdate ({ protocols, before, plugin, grant, task, calci
   const packs = JSON.parse(fs.readFileSync(path.join(repoRoot(), 'tools', 'textures', 'made.json'))).packs
   const report = { grant: !!grant, ok: false, problems: [], runs: [] }
   const loaded = backend => backend.proc.lines.find(l => /Loaded plugin refract/.test(l))?.replace(/^.*?Loaded/, 'Loaded')
-  const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
+  const start = (name, options) => startCalcite({ port, calcite, dir, keep: true, sounds: true, copyLogTo: path.join(logDir, `${name}.log`), ...options })
   try {
     let done = false
     let backend = await start('before', { plugin: before, capabilities: grant ? GRANT_OF_0_1_0 : undefined })
@@ -487,7 +530,10 @@ async function joinWithPack (bot) {
   await joined
 }
 
-const TIGHT = `${fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+const GRANTED = fs.readFileSync(path.join(repoRoot(), 'plugin', 'capabilities.toml'), 'utf8')
+const TIGHT = `${GRANTED}tick-budget-ms = 1\nframe-budget-ms = 10\n`
+// Half the usual time for a packet: nobody may come near what gets a player thrown out.
+const HALF = `${GRANTED}frame-budget-ms = 10\n`
 
 /** Keeps every core busy eight times over until it is stopped. */
 function keepBusy () {
@@ -542,7 +588,8 @@ export async function runFirstStart ({ when, protocols, task, plugin, calcite, l
 /**
  * Players of `protocols` who join a server while it makes its packs for the first time, all at once. `soon`: the packs
  * take a few seconds, and everyone gets theirs before the world. `late`: they take half a minute, so everyone is let in
- * after ten seconds with the usual stand-ins, and gets the pack at the next join. `never`: they can't be made, so nobody waits.
+ * after ten seconds with the usual stand-ins, and stays. They are offered the pack in the world, and with it the block and the item
+ * they have change. `never`: they can't be made, so nobody waits.
  */
 export async function runEarly ({ protocols, task, plugin, calcite, logDir, log }) {
   const { backend: port, spare } = portsFor(task)
@@ -553,31 +600,31 @@ export async function runEarly ({ protocols, task, plugin, calcite, logDir, log 
     const mojang = await slowMojang(spare[0], delay)
     let backend
     try {
-      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, copyLogTo: path.join(logDir, `${when}.log`) })
+      backend = await startCalcite({ port, plugin, calcite, pluginConfig: `newer_textures_1_8 = true\nnewer_textures_source = "${mojang.source}"\n`, capabilities: HALF, copyLogTo: path.join(logDir, `${when}.log`) })
       const ready = () => backend.proc.lines.some(l => /Newer textures are ready/.test(l))
-      const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true })))
+      const stays = when === 'late' ? ready : undefined
+      const all = (name, given) => Promise.all(protocols.map(protocol => dropIn({ protocol, port, backend, packs: given, logDir, log, name, on18: true, stays })))
       if (ready()) report.problems.push(`${when}: the packs were there before the players`)
       if (when === 'never' && !await until(() => backend.proc.lines.some(l => /No newer textures for/.test(l)), READY_WITHIN)) throw new Error('the plugin did not give up')
-      const runs = await all(when, when === 'soon' ? packs : [])
+      const runs = await all(when, when === 'soon' || stays ? packs : [])
       for (const r of runs) {
         r.answer = `${when}, ${r.answer}`
         // A game leaves that hears nothing for 30 seconds, and nobody likes to wait.
         if (!(r.times?.spawn < (when === 'never' ? 6000 : 16000))) r.problems.push(`in the world after ${r.times?.spawn} ms`)
       }
       report.runs.push(...runs)
-      if (when === 'late') {
-        if (ready()) report.problems.push('late: the packs were there before the players had looked around')
-        if (!await until(ready, READY_WITHIN)) throw new Error('the plugin made no packs')
-        report.runs.push(...(await all('next', packs)).map(r => ({ ...r, answer: `late, the next join, ${r.answer}` })))
-      }
     } catch (e) {
       report.problems.push(`${when}: ${e.stack}`)
     } finally {
       await backend?.stop()
       await mojang.stop()
     }
+    // A step of making the packs that Calcite drops is taken again. A packet throws the player out.
+    const over = overBudget(backend?.proc.lines.filter(l => /packet/.test(l)) ?? [])
+    if (over) report.problems.push(`${when}: ${over}`)
+    report.slowestMs = { ...report.slowestMs, [when]: backend?.profile?.slowestMs }
   }
-  report.ok = report.problems.length === 0 && report.runs.length === 4 * protocols.length && report.runs.every(r => r.problems.length === 0)
+  report.ok = report.problems.length === 0 && report.runs.length === 3 * protocols.length && report.runs.every(r => r.problems.length === 0)
   return report
 }
 
@@ -664,14 +711,17 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
         if (!/Join again/.test(bot.ended ?? '')) report.problems.push(`a player on an older version was not told to join again: ${bot.ended}`)
       }
     }
-    told(stays)
+    // A Calcite with plugin API 1.20 hands them on too, and restart.js looks at how they go on there.
+    const kept = process.platform !== 'win32' && stays.every(bot => !bot.ended)
+    if (kept) log('  the players on older versions are still on too')
+    else told(stays)
     log(`  the one on the server's version ${own.ended ?? 'is still on'}`)
     if (process.platform !== 'win32') {
       if (own.ended) report.problems.push(`the player on the server's own version was disconnected: ${own.ended}`)
-      const listed = () => count(/There are 1 of a max of .*Own/)
+      const listed = () => backend.proc.lines.filter(l => l.includes(`There are ${kept ? 3 : 1} of a max of `) && l.includes('Own')).length
       const before = listed()
       backend.command('list')
-      if (!await until(() => listed() > before, 10000)) report.problems.push("the new process does not list the player on the server's own version alone")
+      if (!await until(() => listed() > before, 10000)) report.problems.push("the new process does not list who stayed, and nobody else")
     }
     for (const bot of stays) await bot.quit()
     await own.quit()
@@ -696,7 +746,7 @@ export async function runRestarts ({ protocols, task, plugin, calcite, logDir, l
   return report
 }
 
-async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fresh', on18 = false }) {
+async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fresh', on18 = false, stays }) {
   const username = `${name}${protocol}`
   // The textures on 1.8 are off until the server's owner turns them on (docs/dev/LEGACY_TEXTURES.md).
   const pack = protocol === 47 && !on18 ? undefined : packs.find(p => p.protocols.includes(protocol))
@@ -720,15 +770,44 @@ async function dropIn ({ protocol, port, backend, packs, logDir, log, name = 'Fr
     const model = components?.find(c => c.type === 'item_model')?.data
     return itemCount ? client.itemNames.get(itemId) + (model ? ` ${model}` : '') : null
   }
+  // The player has a block in sight and an item in the hand when the packs are ready, and both come once more.
+  const changes = async (own) => {
+    // 26.3 has the amethyst shard itself.
+    const [item, block] = [modern ? ['ice_crystal'] : ITEMS.find(([item]) => item === 'amethyst_shard'), SCENE[10]]
+    const seen = () => ({ item: look(), block: modern ? null : shown(client, LATER) })
+    // The others may have set it already. Nothing is there before somebody is in the world.
+    backend.command(`setblock ${LATER.x} ${LATER.y} ${LATER.z} minecraft:${block[0]}`)
+    await own.setSlot(36, item[0], 3)
+    await until(() => look() && (modern || !/^(0:0|air)$/.test(shown(client, LATER) ?? 'air')), 5000)
+    const before = seen()
+    if (report.offers || stays()) report.problems.push('the pack was there before the player had looked around')
+    if (!await until(stays, READY_WITHIN)) throw new Error('the plugin made no packs')
+    await until(() => report.pack, 10000)
+    report.times.pack = Date.now() - started
+    const want = modern ? `${before.item} minecraft:${item[0]}` : dressedItem(item, protocol, before.item)
+    const wrong = () => {
+      const now = seen()
+      const problems = []
+      if (want instanceof RegExp ? !want.test(now.item) : now.item !== want) problems.push(`${item[0]} in the hand is still ${now.item}, expected ${want}`)
+      const why = modern ? null : dressedProblem(block, protocol, now.block, before.block)
+      if (why) problems.push(`${block[0]} in sight is still ${now.block}, ${why}`)
+      return problems
+    }
+    await until(() => !wrong().length, 5000)
+    report.problems.push(...wrong())
+    await own.setSlot(36, 'air')
+    await until(() => !look(), 5000)
+  }
   try {
     await joined
     report.times = { spawn: Date.now() - started }
+    const own = new ServerView(backend, username)
+    if (stays && pack) await changes(own)
     if (pack) await until(() => report.pack, 10000)
     else await sleep(2000)
     if (report.offers !== (pack ? 1 : 0)) report.problems.push(`${report.offers} offers`)
     if (pack && report.pack?.url !== `http://127.0.0.1:${port}/${pack.sha1}.zip`) report.problems.push(`the pack is offered at ${report.pack?.url}`)
     if (pack && (report.pack?.status !== 200 || report.pack.sha1 !== pack.sha1)) report.problems.push(`the download gave ${JSON.stringify(report.pack)}`)
-    const own = new ServerView(backend, username)
     if (byWear(protocol)) {
       // Without the pack the stand-in is worn by the same share, 95 of 190 uses.
       const [item, want] = pack ? WORN[1] : [WORN[1][0], /^iron_pickaxe:125$/]
@@ -870,6 +949,8 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
   const nowhere = { 'resource-pack': OWN, 'resource-pack-sha1': '0'.repeat(40) }
   const looks = looksOf(protocol)
   const goesAs = block => looks.has(stateId(block)) ? stateText(looks.get(stateId(block))).split('[')[0] : null
+  // The blocks of the scene that go as `block`, whose files the server's own pack changes.
+  const changed = block => new Set(SCENE.map(row => row[0]).filter(name => goesAs(name) === block))
   if (!looksIntoOwn(pack)) await withOwn('own', nowhere, besideOwn(pack))
   else {
     // The server's changes a stand-in and a block that Refract's needs. From 1.21.2 on an item with a look names a
@@ -877,7 +958,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     const item = usual.items.copper_nugget
     const block = pack.states ? goesAs(LITTER[0]) : 'stone'
     const items = protocol < 768 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
-    const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    const plain = { items: new Set(items), blocks: changed(block) }
     if (!item) throw new Error(`a copper nugget is no stand-in on ${gameVersionOf(protocol)}`)
     const files = await serveOwn(ports.spare[0], ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] }))
     try {
@@ -898,7 +979,7 @@ export async function runTextures ({ protocol, task, plugin, calcite, logDir, lo
     const item = protocol >= 477 ? usual.items.copper_nugget : byWear(protocol) ? 'stone_sword' : 'diamond'
     const block = goesAs(LITTER[0]) ?? 'stone'
     const items = protocol >= 477 ? ITEMS.map(row => row[0]).filter(name => usual.items[name] === item) : []
-    const plain = new Set([...items, ...SCENE.map(row => row[0]).filter(name => goesAs(name) === block)])
+    const plain = { items: new Set(items), blocks: changed(block) }
     const theirs = ownPack(gameVersionOf(protocol), { items: [item], blocks: [block] })
     const files = await serveOwn(ports.spare[0], theirs)
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refract-joined-'))

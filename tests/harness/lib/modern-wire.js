@@ -1,11 +1,12 @@
 // One offline connection. The supplement provides the wire codec in both
 // directions, including login options and the version-specific teleport reply.
-import fs from 'node:fs'
 import net from 'node:net'
 import { deflateSync, inflateSync } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import { encodeVarInt, frame, readVarInt } from './framing.js'
+import { limitedLog } from './proc.js'
 import { parsePacket, serializePacket } from './protocol.js'
+import { Known } from './strict-state.js'
 import { textFaults } from './strict-text.js'
 
 const MAX_PACKET = 8388608
@@ -50,7 +51,7 @@ export class ModernClient {
     this.threshold = -1
     this.buffer = Buffer.alloc(0)
     this.start = Date.now()
-    this.trace = trace ? fs.openSync(trace, 'w') : null
+    this.trace = trace ? limitedLog(trace) : null
     this.socket = new net.Socket()
     this.socket.setNoDelay()
     this.socket.on('error', err => { this.failure ??= err })
@@ -58,7 +59,7 @@ export class ModernClient {
       this.report.ended = this.leaving ? 'client quit' : 'socket closed'
       if (this.buffer.length) this.failure ??= new Error('connection ended during a frame')
       if (!this.leaving) this.failure ??= new Error('unexpected end in ' + this.state)
-      if (this.trace !== null) fs.closeSync(this.trace)
+      this.trace?.close()
       resolve()
     }))
     this.socket.on('data', chunk => {
@@ -72,7 +73,7 @@ export class ModernClient {
   }
 
   log (way, name, data) {
-    if (this.trace !== null) fs.writeSync(this.trace, `${Date.now() - this.start} ${way} ${this.state} ${name} ${detail(name, data)}\n`)
+    if (this.trace) this.trace.line(`${Date.now() - this.start} ${way} ${this.state} ${name} ${detail(name, data)}`)
   }
 
   connect () {
@@ -115,6 +116,8 @@ export class ModernClient {
       }
       // This client reads any text; the game doesn't, and would be gone.
       for (const error of textFaults(this.version.protocol, this.state, packet.name, packet.data)) this.report.parseErrors.push({ kind: 'a text the game refuses', state: this.state, name: packet.name, error })
+      this.known ??= new Known(this.version)
+      if (this.state === 'play') for (const error of this.known.faults(packet.name, packet.data)) this.report.parseErrors.push({ kind: 'something the game fails on', state: this.state, name: packet.name, error })
       this.log('S>C', packet.name, packet.data)
       try {
         this.receive(packet.name, packet.data)
@@ -154,6 +157,11 @@ export class ModernClient {
     if (name === 'finish_configuration') {
       this.send(name)
       this.state = 'play'
+    }
+    // A proxy sends its player to another server.
+    if (name === 'start_configuration') {
+      this.send('configuration_acknowledged')
+      this.state = 'configuration'
     }
     if (name === 'keep_alive') this.send(name, data)
     if (name === 'ping') this.send('pong', data)

@@ -1,7 +1,7 @@
 # Builds the one file a release has, refract.calcite for Linux x64, Linux ARM64 and Windows x64, from one commit, and
-# plays that very file on Calcite's public nightly on Linux and Windows: dropped into a server nobody has set up (also on
-# Linux ARM64), updated from the version before, and every version through a whole session. Mojang's own client visits it
-# too (real-client.yml), and the games' own code reads every value a server can send (reads.yml).
+# plays that very file on Calcite's public nightly on Linux and Windows: dropped into a server nobody has set up, updated
+# from the version before, and every version through a whole session. Mojang's own client visits it too (real-client.yml),
+# and the games' own code reads every value a server can send (reads.yml). On Linux ARM64 only the first two are played.
 # Started by hand. It publishes nothing: the file is an artifact of the run, and docs/dev/BUILDING.md ("A release") says
 # what comes next.
 name: release-file
@@ -14,7 +14,7 @@ on:
         description: The branch, tag or commit to build Refract from (empty for the workflow's own)
         default: ""
       calcite:
-        description: The public Calcite release to pack and play with, such as nightly-2026-12-22
+        description: The public Calcite release to pack and play with, such as nightly-2026-12-23
         required: true
       before:
         description: The version to update from, such as v0.1.0 (empty for none)
@@ -74,7 +74,7 @@ jobs:
         run: |
           bash plugin/get-sdk.sh
           cd plugin
-          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          calx build --plugin --plugin-interrupt --release --cpu x86-64-v2 refract_plugin.calx
           mkdir library && mv refract_plugin.dll library/windows-x64.dll
           git rev-parse HEAD > library/commit
       - uses: actions/upload-artifact@v4
@@ -170,6 +170,14 @@ jobs:
             echo "newest glibc symbol of $lib: $glibc"
             [ "$(printf '%s\nGLIBC_2.34\n' "$glibc" | sort -V | tail -1)" = GLIBC_2.34 ] || { echo "::error::$lib needs $glibc"; exit 1; }
           done
+          # Calcite's Legacy build is for processors without AVX2. Calx's own hashes ask the processor first and have some 200 such
+          # instructions. A library built for newer processors has 26,000 and ends that server as it starts.
+          for library in native/*-x64.*; do
+            objdump -d --no-show-raw-insn "$library" > "$RUNNER_TEMP/code"
+            avx="$(grep -cE '%[yz]mm' "$RUNNER_TEMP/code" || true)"
+            echo "$library: $avx of $(wc -l < "$RUNNER_TEMP/code") instructions use AVX's wide registers"
+            [ "$avx" -lt 1000 ] || { echo "::error::$library isn't built for x86-64-v2"; exit 1; }
+          done
           {
             echo "Refract $(sed -n 's/^version = "\(.*\)"/\1/p' plugin.toml), commit $COMMIT, plugin API $(sed -n 's/^api_version = "\(.*\)"/\1/p' plugin.toml)"
             echo "SHA-256 $(cut -d' ' -f1 "$GITHUB_WORKSPACE/release/SHA256SUMS"), $(stat -c %s "$GITHUB_WORKSPACE/release/refract.calcite") bytes"
@@ -221,7 +229,7 @@ jobs:
       # The account has 40 machines, and the other jobs take twelve of them.
       at_once: "28"
       per_machine: ${{ inputs.per_machine }}
-      bots: online.js; online.js --secure-chat; online.js --any-chat
+      bots: online.js --every-way
 
   # Takes Refract from the same commit as the file, so it needn't wait for it.
   reads:
@@ -251,23 +259,32 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BEFORE: ${{ inputs.before }}
-        run: gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p refract.calcite -D "$WORK/before"
+        run: |
+          gh release download "$BEFORE" -R "$GITHUB_REPOSITORY" -p refract.calcite -D "$WORK/before"
+          # 0.2.0 and older have no library for Linux ARM64, so nobody updates from them there.
+          if [ "$RUNNER_ARCH" = ARM64 ] && ! unzip -l "$WORK/before/refract.calcite" native/linux-arm64.so > /dev/null; then
+            echo "::notice::$BEFORE has no library for Linux ARM64, so the update from it isn't played there"
+            rm "$WORK/before/refract.calcite"
+          fi
       # Each has a server of its own, so they run at the same time.
       - name: A server nobody has set up joined with every version, one that restarts, and an update from the version before
-        env:
-          BEFORE: ${{ inputs.before }}
         run: |
           mkdir -p "$WORK/out"
           {
             echo 'node tests/harness/bin/textures.js --task fresh --plugin "$FILE" --clients none --fetch none --no-asked --log-dir "$WORK/out/drop-in" --out "$WORK/out/drop-in.json"'
             echo 'node tests/harness/bin/textures.js --task restarts --plugin "$FILE" --fresh none --restarts 1.8.9,1.12.2,1.16.5,1.21.4 --clients none --fetch none --no-asked --log-dir "$WORK/out/restarts" --out "$WORK/out/restarts.json"'
-            if [ -n "$BEFORE" ]; then echo 'node tests/harness/bin/textures.js --task update --plugin "$FILE" --fresh none --update-from "$WORK/before/refract.calcite" --clients none --fetch none --no-asked --log-dir "$WORK/out/update" --out "$WORK/out/update.json"'; fi
+            if [ -f "$WORK/before/refract.calcite" ]; then echo 'node tests/harness/bin/textures.js --task update --plugin "$FILE" --fresh none --update-from "$WORK/before/refract.calcite" --clients none --fetch none --no-asked --log-dir "$WORK/out/update" --out "$WORK/out/update.json"'; fi
           } | bash .github/scripts/together.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: drop-in-${{ matrix.os }}
-          path: ${{ runner.temp }}/out
+          path: |
+            ${{ runner.temp }}/out/**/*.log
+            ${{ runner.temp }}/out/**/*.txt
+            ${{ runner.temp }}/out/**/*.md
+            ${{ runner.temp }}/out/**/*.json
+            ${{ runner.temp }}/out/**/*.png
           retention-days: 14
 
   sessions:
@@ -295,5 +312,10 @@ jobs:
         if: always()
         with:
           name: sessions-${{ matrix.part }}-${{ matrix.os }}
-          path: ${{ runner.temp }}/out
+          path: |
+            ${{ runner.temp }}/out/**/*.log
+            ${{ runner.temp }}/out/**/*.txt
+            ${{ runner.temp }}/out/**/*.md
+            ${{ runner.temp }}/out/**/*.json
+            ${{ runner.temp }}/out/**/*.png
           retention-days: 14

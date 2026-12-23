@@ -41,6 +41,17 @@ fn server(out: Output, id: i32, hex: str) {
 }
 
 @test
+fn a_shulker_is_a_magma_cube_a_block_wide() ! Error {
+    var t = try translator(110)
+    var out = Output.new()
+    // Entity 7 at 1 2 3, with the side it hangs on (11, a direction), how far it is open (13, a byte) and its look (0).
+    let uuid = "00000000000000000000000000000000"
+    _ = t.clientbound(3, from_hex("07{uuid}453ff0000000000000400000000000000040080000000000000000000000000000000b0a010d0014ff"), mut out)
+    // 1.8's magma cube, 32 to a block, and its size: entry 16, a byte.
+    client(out, 15, "073e00000020000000400000006000000000000000000010027f")
+}
+
+@test
 fn a_teleport_is_confirmed_once_the_client_has_carried_it_out() ! Error {
     var t = try translator(110)
     var out = Output.new()
@@ -396,7 +407,7 @@ fn signs_sounds_effects_and_unloads_reach_legacy_packet_ids() ! Error {
     _ = t.clientbound(0x1d, from_hex("ffffffff00000002"), mut out)
     client(out, 0x21, "ffffffff0000000201000000")
     _ = t.clientbound(0x21, from_hex("000007d10000000000000000000000c900"), mut out)
-    client(out, 0x28, "000007d100000000000000000000007900")
+    client(out, 0x28, "000007d100000000000000000000209f00")
 }
 
 /// What a modern server sends when it puts the cursor stack or the crafting grid

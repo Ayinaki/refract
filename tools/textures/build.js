@@ -50,6 +50,24 @@ function spoken (protocols, newest, folder) {
 /** How a client with the pack tells its items apart. The numbers are those of `How` in looks.calx. */
 const how = protocol => protocol < WORN ? 0 : protocol < 477 ? 3 : protocol < NAMED ? 1 : 2
 
+// What is laid over stand-ins (coats.js), as the engine reads it.
+function laid (one, coats) {
+  const { items, patterns, blocks } = coats ?? { items: [], patterns: [], blocks: [] }
+  one.varint(items.length)
+  for (const id of items) one.varint(id)
+  one.varint(patterns.length)
+  for (const pattern of patterns) {
+    one.varint(pattern.length)
+    for (const models of pattern) { one.varint(models.length); for (const n of models) one.varint(n) }
+  }
+  one.varint(blocks.length)
+  let last = 0
+  for (const [first, pattern, model, item] of blocks) {
+    one.varint(first - last).varint(pattern).varint(model).varint(item)
+    last = first
+  }
+}
+
 /** The engine's table, as engine/textures/looks.calx reads it. */
 export function table (packs, sizes) {
   const named = new Map()
@@ -75,7 +93,7 @@ export function table (packs, sizes) {
   }
   const out = new Bytes()
   out.varint(packs.length)
-  for (const [i, { protocols, items: list, bases, states, turns = [] }] of packs.entries()) {
+  for (const [i, { protocols, items: list, bases, states, turns = [], coats }] of packs.entries()) {
     const one = new Bytes().varint(protocols.length)
     for (const p of protocols) one.varint(p)
     one.raw(Buffer.from(sizes[i].sha1, 'hex')).varint(sizes[i].size)
@@ -89,9 +107,9 @@ export function table (packs, sizes) {
     one.u32(crc32(list.reduce((b, { id }) => b.varint(how(protocols[0]) === 3 ? up[down[id]] : down[id]), new Bytes()).done()))
     one.varint(list.length)
     last = 0
-    for (const { id, as, look, carried, uses } of list) {
+    for (const { id, as, look, carried, rests, uses } of list) {
       one.varint(id - last).varint(as ? itemId(as) + 1 : 0)
-      if (how(protocols[0]) === 3) one.varint(look * 2 + (carried ? 1 : 0)).varint(uses)
+      if (how(protocols[0]) === 3) one.varint(look * 4 + (rests ? 2 : 0) + (carried ? 1 : 0)).varint(uses)
       last = id
     }
     if (how(protocols[0]) === 3) {
@@ -105,9 +123,10 @@ export function table (packs, sizes) {
       one.varint(first - last).varint(count).varint(target).varint(step)
       last = first
     }
+    laid(one, coats)
     out.varint(one.length).raw(one.done())
   }
-  const head = new Bytes().raw('RFLK').raw([4])
+  const head = new Bytes().raw('RFLK').raw([6])
   return head.u32(head.length + 4 + out.length).raw(out.done()).raw(names.done()).done()
 }
 

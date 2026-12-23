@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { parseArgs } from 'node:util'
+import { ownTemp } from './own-temp.js'
 
 /**
  * Parses argv with node:util's parseArgs, prints `usage` and exits 2 on `--help` or a bad
@@ -29,6 +30,19 @@ export function need (values, names, usage) {
   }
 }
 
+/** Which share of how many `--part` asks for: `1/3` is [1, 3]. */
+export function partOf (text) {
+  const [part, parts] = /^[1-9]\d*\/[1-9]\d*$/.test(text) ? text.split('/').map(Number) : [0, 0]
+  if (!parts || part > parts) throw new Error(`--part is a number of a number, such as 1/3, and not ${text}`)
+  return [part, parts]
+}
+
+/** The share of `list` that `--part` asks for: every n-th, so that neighbours, which take about as long, are spread. */
+export function shareOf (list, text) {
+  const [part, parts] = partOf(text)
+  return list.filter((_, i) => i % parts === part - 1)
+}
+
 /** Reads a file, or standard input for "-" or no path. */
 export async function readInput (file) {
   if (file && file !== '-') return fs.readFileSync(file)
@@ -52,9 +66,11 @@ export function jsonReplacer (_k, v) {
 
 /**
  * Runs an async main and exits with its status once output is flushed, so open sockets or
- * handles left by a library can't keep the process alive. An unexpected error exits 2.
+ * handles left by a library can't keep the process alive. An unexpected error exits 2. What it puts in
+ * the temporary folder is gone then.
  */
 export function run (main) {
+  ownTemp()
   const exit = (code) => process.stdout.write('', () => process.stderr.write('', () => process.exit(code)))
   main().then(code => exit(code ?? 0), e => {
     process.stderr.write(`${e && e.stack ? e.stack : e}\n`)

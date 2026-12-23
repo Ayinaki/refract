@@ -15,56 +15,56 @@ This page is about the newest code, on `main`. The last release, 0.2.0, is a lit
 |---|---:|:---:|---|---:|---:|---:|---:|---:|---:|---:|---|
 | 26.4.1 | 779 | ✅ | ✅ 26.4.1 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
 | 26.4 | 778 | ✅ | ✅ 26.4 | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % ▸ | |
-| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 97 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3) |
-| 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 93 % | 🟩 100 % | 🟩 96 % | 🟩 96 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 90 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | |
-| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | The game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held |
-| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 85 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 84 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens doesn't show |
-| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟨 87 % | 🟩 100 % | 🟩 92 % | 🟨 81 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | In creative, picking a newer block can give another one |
-| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | Worn copper armor looks like iron armor |
-| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟨 86 % | 🟩 100 % | 🟩 90 % | 🟨 79 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | |
-| 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟨 86 % | 🟩 100 % | 🟨 87 % | 🟨 77 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | A few newer items stack higher or lower than they should |
-| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | A crafter opens as a dispenser |
-| 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟨 84 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
-| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟨 82 % | 🟩 100 % | 🟨 82 % | 🟧 72 % | 🟩 96 % | 🟩 97 % | 🟨 83 % ▸ | The smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); the game doesn't show a brush at work |
-| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; a worn piglin head looks like a skeleton skull |
-| 1.19 | 759 | ✅ | ✅ 1.19 | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 94 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown |
-| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 62 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.17 | 755 | ✅ | ✅ 1.17 | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
-| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; a spyglass doesn't zoom, and using a bundle doesn't empty it; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection |
-| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.16 | 735 | ✅ | ✅ 1.16 | 🟧 74 % | 🟩 100 % | 🟧 69 % | 🟧 51 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.15 | 573 | ✅ | ✅ 1.15 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 43 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.14 | 477 | ✅ | ✅ 1.14 | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
-| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | Lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2) |
-| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
-| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
-| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | A mooshroom is gone for the player who brushed it until they have been away; the game doesn't show a trident being aimed |
-| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟧 58 % | 🟧 57 % | 🟥 29 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book |
-| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟧 55 % | 🟧 55 % | 🟥 28 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
-| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟧 54 % | 🟧 52 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | A shulker box opens as a chest |
-| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
-| 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | The pack is off until the player turns it on; there is no off hand and no attack cooldown to see; powder snow can be stood on; a mount shows one rider, and elytra can't be steered |
+| 26.3 | 777 | ✅ | ✅ 26.3 | 🟩 99 % | 🟩 100 % | 🟩 98 % | 🟩 99 % | 🟩 99 % | 🟩 100 % | 🟩 95 % ▸ | After a restart of the server players have to join again themselves; with Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection (1.21.5 to 26.3); on a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it (1.17 to 26.3); with Refract 0.2.0 the pack has no newer sounds, and the closest old ones play (1.9 to 26.3); with Refract 0.2.0 many newer stairs, slabs, walls and doors have another color than they should, and without the texture pack many whole blocks too; with Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome (1.20.5 to 26.3); with Refract 0.2.0 a shelf doesn't show a thing on it that the game lacks (1.21.9 to 26.3); with the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them (1.14 to 26.3); particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there (1.16.2 to 26.3); with Refract 0.2.0 the player doesn't hear the burp after their own meal; with Refract 0.2.0 the player hears their own flint and steel twice (1.9 to 26.3); with Refract 0.2.0 a frostbite makes no sound but a thump when it is hurt |
+| 26.2 | 776 | ✅ | ✅ 26.2 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | With Refract 0.2.0 a brewing stand throws the player out as it opens (1.21.3 to 26.2); with Refract 0.2.0 wax on copper or a sign is heard twice (1.17 to 26.2) |
+| 26.1 to 26.1.2 | 775 | ✅ | ✅ 26.1.2 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | With Refract 0.2.0 a minecart with TNT doesn't flash before it goes off |
+| 1.21.11 | 774 | ✅ | ✅ 1.21.11 | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | 🟩 98 % | 🟩 95 % ▸ | With Refract 0.2.0 half of the cows, pigs, chickens and cats and most of the young never make a sound but a thump when they are hurt |
+| 1.21.9 to 1.21.10 | 773 | ✅ | ✅ 1.21.10 | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 99 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds (1.20.5 to 1.21.10); the game doesn't show a spear being charged; a nautilus opens its window only with the sneak key held; with Refract 0.2.0 a nautilus shows neither hearts nor smoke when it is fed; with Refract 0.2.0 an enchantment the game lacks, such as Lunge or Density, isn't on the item; an enchanting table gives no hint of an enchantment the game lacks |
+| 1.21.7 to 1.21.8 | 772 | ✅ | ✅ 1.21.8 | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 97 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A shelf flaps for a moment when clicked; with Refract 0.2.0 a shelf doesn't show what is on it; the pattern of a banner and the trim of armor don't show on a shelf; with Refract 0.2.0 a shelf looks like a whole bookcase, and a copper golem's statue like stone; with Refract 0.2.0 blocks that are blown up don't smoke; with Refract 0.2.0 the player hears their own shears on a hive twice (1.15 to 1.21.8); the line below a mannequin's name doesn't show; with Refract 0.2.0 a mannequin is an armor stand |
+| 1.21.6 | 771 | ✅ | ✅ 1.21.6 | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 97 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | |
+| 1.21.5 | 770 | ✅ | ✅ 1.21.5 | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 96 % | 🟩 97 % | 🟩 98 % | 🟩 91 % ▸ | A dialog the server opens is a question in the chat, with words to click; with Refract 0.2.0 a dialog the server opens doesn't show |
+| 1.21.4 | 769 | ✅ | ✅ 1.21.4 | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 six of the seven kinds of wolf never bark or growl |
+| 1.21.2 to 1.21.3 | 768 | ✅ | ✅ 1.21.3 | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | In survival, a middle click on a newer block doesn't take it in hand; with Refract 0.2.0 a middle click on a newer block in creative gives another one |
+| 1.21 to 1.21.1 | 767 | ✅ | ✅ 1.21.1 | 🟩 97 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 lines a plugin adds to the player list can be in another order; with Refract 0.2.0 a horse's copper armor looks like iron armor, and its netherite armor like diamond armor (1.14 to 1.21.1); a horse's copper or netherite armor looks like leather armor in the color of it (1.14 to 1.21.1); with Refract 0.2.0 worn copper armor looks like iron armor (1.20 to 1.21.1); copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself (1.20 to 1.21.1); with Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out (1.21 to 1.21.1) |
+| 1.20.5 to 1.20.6 | 766 | ✅ | ✅ 1.20.6 | 🟩 97 % | 🟩 100 % | 🟩 90 % | 🟩 94 % | 🟩 96 % | 🟩 98 % | 🟩 91 % ▸ | With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory; with Refract 0.2.0 the enchantments of the server's data pack aren't on the item |
+| 1.20.3 to 1.20.4 | 765 | ✅ | ✅ 1.20.4 | 🟩 97 % | 🟩 100 % | 🟨 87 % | 🟩 94 % | 🟩 96 % | 🟩 97 % | 🟩 91 % ▸ | With Refract 0.2.0 a creative player who takes an item with an enchantment above level 255 from a saved hotbar is thrown out (1.12 to 1.20.4); an item from a saved hotbar with an enchantment above level 255 has it at 255 (1.12 to 1.20.4); a few newer items stack higher or lower than they should; an armor trim newer than the game, such as Bolt, isn't on the armor (1.19.4 to 1.20.4); with Refract 0.2.0 nobody can join a server whose data pack has a world where mobs need light chosen by weight (1.19 to 1.20.4); who blows a goat horn with a melody of the server's data pack hears one of the game's own (1.19 to 1.20.4); with Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used |
+| 1.20.2 | 764 | ✅ | ✅ 1.20.2 | 🟩 97 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | With Refract 0.2.0 a wind charge bursts with the bang and the cloud of TNT, and a ghast's fireball has a cloud that is too large; a crafter opens as a dispenser that doesn't show what it would make; with Refract 0.2.0 copper doors and trapdoors sound like chests |
+| 1.20 to 1.20.1 | 763 | ✅ | ✅ 1.20.1 | 🟩 97 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | |
+| 1.19.4 | 762 | ✅ | ✅ 1.19.4 | 🟩 97 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 96 % | 🟩 97 % | 🟨 87 % ▸ | With Refract 0.2.0 worn copper armor looks like iron armor; a sign shows nothing on its back, whatever is written there; copper armor looks like leather armor dyed like copper when worn; the player's own copper boots look like iron boots (1.17 to 1.19.4); with Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind (1.19.4) |
+| 1.19.3 | 761 | ✅ | ✅ 1.19.3 | 🟩 96 % | 🟩 100 % | 🟨 82 % | 🟩 93 % | 🟩 95 % | 🟩 97 % | 🟨 83 % ▸ | A shelf looks like an open trapdoor of its wood; what is on a shelf hovers before it and turns, as something dropped does; the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; with Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black; with Refract 0.2.0 who hits with a charging spear looks and sounds hurt themself; with Refract 0.2.0 the player hears the armor they put on with the use button twice (1.9 to 1.19.3); with Refract 0.2.0 thorns are heard twice (1.9 to 1.19.3); the game doesn't show a brush at work |
+| 1.19.1 to 1.19.2 | 760 | ✅ | ✅ 1.19.2 | 🟩 94 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | With Refract 0.2.0 who walks into a hanging sign on a wall is put back; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false`; with Refract 0.2.0 a player a plugin takes off the player list is still on it; a worn piglin head looks like a skeleton skull; with Refract 0.2.0 buttons and pressure plates click three times as loud as they should, and higher |
+| 1.19 | 759 | ✅ | ✅ 1.19 | 🟩 94 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.18.2 | 758 | ✅ | ✅ 1.18.2 | 🟩 94 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | The game doesn't show a goat horn being blown; with Refract 0.2.0 water poured a little too far away stays, for that player alone; with Refract 0.2.0 the upper half of a door or a sunflower stays in the air where the server doesn't allow it; with Refract 0.2.0 a block near spawn that a player in creative may not break is gone for some seconds; with Refract 0.2.0 a chest is half a chest or gone, and a fence has an arm too many, once the server hasn't allowed another beside it (1.13 to 1.18.2) |
+| 1.18 to 1.18.1 | 757 | ✅ | ✅ 1.18.1 | 🟩 94 % | 🟩 100 % | 🟧 73 % | 🟩 90 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17.1 | 756 | ✅ | ✅ 1.17.1 | 🟩 94 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.17 | 755 | ✅ | ✅ 1.17 | 🟩 94 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 93 % | 🟩 97 % | 🟨 83 % ▸ | |
+| 1.16.4 to 1.16.5 | 754 | ✅ | ✅ 1.16.5 | 🟩 91 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | Players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 who walks into one of those small blocks is put back; with Refract 0.2.0 an axolotl shows no hearts when it is fed; with Refract 0.2.0 clouds hang right above the sea, and stand as white boxes on beaches and in swamps; with the pack the sky has no clouds, and without it they hang right above the sea; with Refract 0.2.0 a spyglass doesn't zoom; a spyglass zooms without showing its rim; a spyglass doesn't zoom for who has turned off "FOV Effects" in the game's options (1.16.2 to 1.16.5); with Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches; with Refract 0.2.0 a click goes through spore blossoms (1.14 to 1.16.5); with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection; with Refract 0.2.0 bone meal gives no green sparks; with Refract 0.2.0 lightning strikes without thunder |
+| 1.16.3 | 753 | ✅ | ✅ 1.16.3 | 🟩 91 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.2 | 751 | ✅ | ✅ 1.16.2 | 🟩 91 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 88 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.16.1 | 736 | ✅ | ✅ 1.16.1 | 🟩 90 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | Copper and netherite armor say "Dyed" below their name |
+| 1.16 | 735 | ✅ | ✅ 1.16 | 🟩 90 % | 🟩 100 % | 🟧 69 % | 🟨 86 % | 🟨 87 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15.2 | 578 | ✅ | ✅ 1.15.2 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | With Refract 0.2.0 the player hears the saddle they put on a pig twice (1.9 to 1.15.2); with Refract 0.2.0 worn netherite armor looks like diamond armor; netherite armor looks like dark leather armor when worn |
+| 1.15.1 | 575 | ✅ | ✅ 1.15.1 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.15 | 573 | ✅ | ✅ 1.15 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 83 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.4 | 498 | ✅ | ✅ 1.14.4 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | With Refract 0.2.0 TNT, creepers and all other explosions make no sound |
+| 1.14.3 | 490 | ✅ | ✅ 1.14.3 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.2 | 485 | ✅ | ✅ 1.14.2 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14.1 | 480 | ✅ | ✅ 1.14.1 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.14 | 477 | ✅ | ✅ 1.14 | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 83 % | 🟩 94 % | 🟨 83 % ▸ | |
+| 1.13.2 | 404 | ✅ | ✅ 1.13.2 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | With Refract 0.2.0 lava that hardens doesn't hiss; with Refract 0.2.0 an ocelot shows neither hearts nor smoke when it is fed; with Refract 0.2.0 tools and armor break without a sound; with Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world; a horse's copper armor looks like iron armor, and its netherite armor like diamond armor; lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows; with the pack, a stack shows a wrong count for a moment when more is put on it (1.9 to 1.13.2); with the pack, a newer block or food is an older one while the player holds it (1.9 to 1.13.2); with Refract 0.2.0 crossbows shoot without a sound |
+| 1.13.1 | 401 | ✅ | ✅ 1.13.1 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 80 % | 🟩 92 % | 🟧 54 % ▸ | |
+| 1.13 | 393 | ✅ | ✅ 1.13 | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 79 % | 🟩 92 % | 🟧 54 % ▸ | |
+| 1.12.2 | 340 | ✅ | ✅ 1.12.2 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a turtle shows no hearts when it is fed; a mooshroom is gone for the player who brushed it until they have been away; with Refract 0.2.0 a dispenser's smoke goes the wrong way; the game doesn't show a trident being aimed; with Refract 0.2.0 the player's own axe takes the bark off a log without a sound; with Refract 0.2.0 tridents fly without a sound |
+| 1.12.1 | 338 | ✅ | ✅ 1.12.1 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.12 | 335 | ✅ | ✅ 1.12 | 🟥 38 % | 🟩 98 % | 🟧 57 % | 🟨 75 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.11.1 to 1.11.2 | 316 | ✅ | ✅ 1.11.2 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2); with Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes (1.9 to 1.11.2); there is no recipe book; with Refract 0.2.0 other players burn and drown in silence, and note blocks on gold, clay, packed ice, wool and bone do not play |
+| 1.11 | 315 | ✅ | ✅ 1.11 | 🟥 34 % | 🟩 98 % | 🟧 55 % | 🟧 74 % | 🟧 72 % | 🟩 91 % | 🟧 54 % ▸ | |
+| 1.10 to 1.10.2 | 210 | ✅ | ✅ 1.10.2 | 🟥 33 % | 🟩 98 % | 🟧 52 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | With Refract 0.2.0 a potion of healing or harming breaks without a cloud or a sound, and the others have a cloud of the wrong colour; a shulker box opens as a chest |
+| 1.9.3 to 1.9.4 | 110 | ✅ | ✅ 1.9.4 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | With Refract 0.2.0 a thrown potion looks like a bottle of water once the player has seen a dropped item (1.9 to 1.9.4) |
+| 1.9.2 | 109 | ✅ | ✅ 1.9.2 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9.1 | 108 | ✅ | ✅ 1.9.1 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.9 | 107 | ✅ | ✅ 1.9 | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟧 72 % | 🟩 90 % | 🟥 45 % ▸ | |
+| 1.8 to 1.8.9 | 47 | ✅ | ✅ 1.8.9 | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟧 69 % | 🟨 89 % | 🟥 45 % ▸ | With Refract 0.2.0 blocks the player puts down and what they pick up make no sound; with Refract 0.2.0 the player doesn't hear the buttons and comparators they press, nor their own hoe and shovel; the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; the player's own netherite armor looks like diamond armor; powder snow can be stood on; a mount shows one rider, and elytra can't be steered |
 
 Versions in one row speak the same protocol. The last column adds up: a player on 1.12.2 has what stands in that row and in every row above it, but for what names
 other versions. 26.4 and 26.4.1 have all of it.
@@ -78,7 +78,7 @@ other versions. 26.4 and 26.4.1 have all of it.
 - **Blocks**: of the 1,311 blocks, those the game has or [the pack shows](BLOCK_LOOKS.md). What was looked at in Mojang's own game is in [LEGACY_TEXTURES](dev/LEGACY_TEXTURES.md#how-it-works).
 - **Items**: of the 1,685 items, those that look like themselves in a slot and in the hand. [Every item](ITEMS.md).
 - **Mobs**: of the 163 kinds of mobs, boats, arrows and everything else that moves, those that are themselves. The pack changes none. [Every one](ENTITIES.md).
-- **Sounds**: of the 2,049 sounds, those that play the same recordings. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).
+- **Sounds**: of the 2,049 sounds, those a player hears with the same recordings, from their game or from the pack, which has them from a player's second visit on. A game plays the steps and the digging of its own player by itself, and there the block it shows decides. On 1.8 nobody can count them, because it calls its sounds something else. [Every sound](SOUNDS.md).
 - **Use: blocks**: of the 1,311 blocks, those a player bumps into, aims at and breaks just as the server does, to the pixel. [What the others do](BLOCKS.md).
 - **Use: items**: of the 1,685 items, those that place, stack, wear out and are used like the real one. [What the others do](ITEMS.md#stand-ins-that-arent-like-the-real-thing).
 - **Use: windows**: of the 24 kinds of window, such as a chest or an anvil, those that open as themselves. The others open as another one and work. ▸ means that bots also played
@@ -94,37 +94,128 @@ has seen every one of them there. What was played is in the two columns behind t
 | After a restart of the server players have to join again themselves | 1.8 to 26.3 | measured |
 | With Refract 0.2.0 an item shown as another one jumps back for a moment after a click on a slow connection | 1.21.5 to 26.3 | measured |
 | On a slow connection a filled bundle jumps back for a moment after a click that fills or empties it, and with Refract 0.2.0 after any click on it | 1.17 to 26.3 | measured |
+| With Refract 0.2.0 the pack has no newer sounds, and the closest old ones play | 1.9 to 26.3 | measured |
+| With Refract 0.2.0 many newer stairs, slabs, walls and doors have another color than they should, and without the texture pack many whole blocks too | 1.8 to 26.3 | measured |
+| With Refract 0.2.0 nobody can join a server whose data pack uses something newer than their game, such as a new particle in a biome | 1.20.5 to 26.3 | measured |
+| With Refract 0.2.0 a shelf doesn't show a thing on it that the game lacks | 1.21.9 to 26.3 | measured |
+| With the pack, some newer blocks turn into the closest older one from 32 blocks away, and nearer where there are very many of them | 1.14 to 26.3 | measured |
+| Particles newer than the game are missing from the biomes of the server's data packs, and the closest old sounds play there | 1.16.2 to 26.3 | measured |
+| With Refract 0.2.0 the player doesn't hear the burp after their own meal | 1.8 to 26.3 | measured |
+| With Refract 0.2.0 the player hears their own flint and steel twice | 1.9 to 26.3 | measured |
+| With Refract 0.2.0 a frostbite makes no sound but a thump when it is hurt | 1.8 to 26.3 | measured |
+| With Refract 0.2.0 a brewing stand throws the player out as it opens | 1.21.3 to 26.2 | measured |
+| With Refract 0.2.0 wax on copper or a sign is heard twice | 1.17 to 26.2 | read in code |
+| With Refract 0.2.0 a minecart with TNT doesn't flash before it goes off | 1.8 to 26.1.2 | measured |
+| With Refract 0.2.0 half of the cows, pigs, chickens and cats and most of the young never make a sound but a thump when they are hurt | 1.8 to 1.21.11 | measured |
+| With Refract 0.2.0 nobody can join a server whose data pack gives a biome two extra sounds | 1.20.5 to 1.21.10 | measured |
 | The game doesn't show a spear being charged | 1.8 to 1.21.10 | read in code |
 | A nautilus opens its window only with the sneak key held | 1.8 to 1.21.10 | measured |
-| A dialog the server opens doesn't show | 1.8 to 1.21.5 | measured |
-| In creative, picking a newer block can give another one | 1.8 to 1.21.3 | read in code |
-| Worn copper armor looks like iron armor | 1.8 to 1.21.1 | read in code |
+| With Refract 0.2.0 a nautilus shows neither hearts nor smoke when it is fed | 1.8 to 1.21.10 | measured |
+| With Refract 0.2.0 an enchantment the game lacks, such as Lunge or Density, isn't on the item | 1.8 to 1.21.10 | measured |
+| An enchanting table gives no hint of an enchantment the game lacks | 1.8 to 1.21.10 | read in code |
+| A shelf flaps for a moment when clicked | 1.8 to 1.21.8 | read in code |
+| With Refract 0.2.0 a shelf doesn't show what is on it | 1.8 to 1.21.8 | measured |
+| The pattern of a banner and the trim of armor don't show on a shelf | 1.8 to 1.21.8 | read in code |
+| With Refract 0.2.0 a shelf looks like a whole bookcase, and a copper golem's statue like stone | 1.8 to 1.21.8 | measured |
+| With Refract 0.2.0 blocks that are blown up don't smoke | 1.8 to 1.21.8 | read in code |
+| With Refract 0.2.0 the player hears their own shears on a hive twice | 1.15 to 1.21.8 | measured |
+| The line below a mannequin's name doesn't show | 1.8 to 1.21.8 | read in code |
+| With Refract 0.2.0 a mannequin is an armor stand | 1.8 to 1.21.8 | measured |
+| A dialog the server opens is a question in the chat, with words to click | 1.8 to 1.21.5 | measured |
+| With Refract 0.2.0 a dialog the server opens doesn't show | 1.8 to 1.21.5 | measured |
+| With Refract 0.2.0 six of the seven kinds of wolf never bark or growl | 1.8 to 1.21.4 | measured |
+| In survival, a middle click on a newer block doesn't take it in hand | 1.8 to 1.21.3 | read in code |
+| With Refract 0.2.0 a middle click on a newer block in creative gives another one | 1.8 to 1.21.3 | measured |
+| With Refract 0.2.0 lines a plugin adds to the player list can be in another order | 1.8 to 1.21.1 | measured |
+| With Refract 0.2.0 a horse's copper armor looks like iron armor, and its netherite armor like diamond armor | 1.14 to 1.21.1 | measured |
+| A horse's copper or netherite armor looks like leather armor in the color of it | 1.14 to 1.21.1 | measured |
+| With Refract 0.2.0 worn copper armor looks like iron armor | 1.20 to 1.21.1 | read in code |
+| Copper armor with a trim looks like leather armor dyed like copper with it, and like iron armor on the player themself | 1.20 to 1.21.1 | measured |
+| With Refract 0.2.0 a goat horn with a melody of the server's data pack throws the player out | 1.21 to 1.21.1 | measured |
+| With Refract 0.2.0 a goat horn with a melody of the server's data pack hides everything in the inventory | 1.8 to 1.20.6 | measured |
+| With Refract 0.2.0 the enchantments of the server's data pack aren't on the item | 1.8 to 1.20.6 | measured |
+| With Refract 0.2.0 a creative player who takes an item with an enchantment above level 255 from a saved hotbar is thrown out | 1.12 to 1.20.4 | measured |
+| An item from a saved hotbar with an enchantment above level 255 has it at 255 | 1.12 to 1.20.4 | measured |
 | A few newer items stack higher or lower than they should | 1.8 to 1.20.4 | measured |
-| A crafter opens as a dispenser | 1.8 to 1.20.2 | measured |
+| An armor trim newer than the game, such as Bolt, isn't on the armor | 1.19.4 to 1.20.4 | measured |
+| With Refract 0.2.0 nobody can join a server whose data pack has a world where mobs need light chosen by weight | 1.19 to 1.20.4 | measured |
+| Who blows a goat horn with a melody of the server's data pack hears one of the game's own | 1.19 to 1.20.4 | read in code |
+| With Refract 0.2.0 a bucket, bottle or boat used a little too far away, or where the server doesn't allow it, looks used | 1.8 to 1.20.4 | measured |
+| With Refract 0.2.0 a wind charge bursts with the bang and the cloud of TNT, and a ghast's fireball has a cloud that is too large | 1.8 to 1.20.2 | measured |
+| A crafter opens as a dispenser that doesn't show what it would make | 1.8 to 1.20.2 | measured |
+| With Refract 0.2.0 copper doors and trapdoors sound like chests | 1.8 to 1.20.2 | measured |
+| With Refract 0.2.0 worn copper armor looks like iron armor | 1.8 to 1.19.4 | read in code |
+| A sign shows nothing on its back, whatever is written there | 1.8 to 1.19.4 | its own game |
+| Copper armor looks like leather armor dyed like copper when worn | 1.8 to 1.19.4 | measured |
+| The player's own copper boots look like iron boots | 1.17 to 1.19.4 | measured |
+| With Refract 0.2.0 an item that a plugin or a data pack puts on display is seen from behind | 1.19.4 | measured |
+| A shelf looks like an open trapdoor of its wood | 1.8 to 1.19.3 | measured |
+| What is on a shelf hovers before it and turns, as something dropped does | 1.8 to 1.19.3 | measured |
 | The smithing table opens as a hopper | 1.8 to 1.19.3 | measured |
 | With Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps | 1.19 to 1.19.3 | measured |
+| With Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere | 1.8 to 1.19.3 | measured |
+| With Refract 0.2.0 a plugin's camera looks the wrong way, and an item on display that lies on a block is black | 1.8 to 1.19.3 | measured |
+| With Refract 0.2.0 who hits with a charging spear looks and sounds hurt themself | 1.8 to 1.19.3 | measured |
+| With Refract 0.2.0 the player hears the armor they put on with the use button twice | 1.9 to 1.19.3 | measured |
+| With Refract 0.2.0 thorns are heard twice | 1.9 to 1.19.3 | read in code |
 | The game doesn't show a brush at work | 1.8 to 1.19.3 | read in code |
 | With Refract 0.2.0 who walks into a hanging sign on a wall is put back | 1.8 to 1.19.2 | read in code |
 | On a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` | 1.8 to 1.19.2 | measured |
+| With Refract 0.2.0 a player a plugin takes off the player list is still on it | 1.8 to 1.19.2 | measured |
 | A worn piglin head looks like a skeleton skull | 1.8 to 1.19.2 | measured |
+| With Refract 0.2.0 buttons and pressure plates click three times as loud as they should, and higher | 1.8 to 1.19.2 | measured |
 | The game doesn't show a goat horn being blown | 1.8 to 1.18.2 | read in code |
+| With Refract 0.2.0 water poured a little too far away stays, for that player alone | 1.8 to 1.18.2 | measured |
+| With Refract 0.2.0 the upper half of a door or a sunflower stays in the air where the server doesn't allow it | 1.8 to 1.18.2 | measured |
+| With Refract 0.2.0 a block near spawn that a player in creative may not break is gone for some seconds | 1.8 to 1.18.2 | measured |
+| With Refract 0.2.0 a chest is half a chest or gone, and a fence has an arm too many, once the server hasn't allowed another beside it | 1.13 to 1.18.2 | measured |
 | Players see 256 of the world's 384 blocks of height | 1.8 to 1.16.5 | measured |
-| Candles, amethyst and other small blocks break at one click and come back until the server is through | 1.8 to 1.16.5 | measured |
+| One click is enough to break candles, amethyst and other small blocks, which are gone when the server is through | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 who walks into one of those small blocks is put back | 1.8 to 1.16.5 | measured |
-| A spyglass doesn't zoom, and using a bundle doesn't empty it | 1.8 to 1.16.5 | read in code |
+| With Refract 0.2.0 an axolotl shows no hearts when it is fed | 1.8 to 1.16.5 | measured |
+| With Refract 0.2.0 clouds hang right above the sea, and stand as white boxes on beaches and in swamps | 1.8 to 1.16.5 | measured |
+| With the pack the sky has no clouds, and without it they hang right above the sea | 1.8 to 1.16.5 | measured |
+| With Refract 0.2.0 a spyglass doesn't zoom | 1.8 to 1.16.5 | read in code |
+| A spyglass zooms without showing its rim | 1.8 to 1.16.5 | measured |
+| A spyglass doesn't zoom for who has turned off "FOV Effects" in the game's options | 1.16.2 to 1.16.5 | read in code |
+| With Refract 0.2.0 a candle that is out looks lit, and light blocks that builders hide show as torches | 1.8 to 1.16.5 | measured |
 | With Refract 0.2.0 a click goes through spore blossoms | 1.14 to 1.16.5 | measured |
 | With Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection | 1.8 to 1.16.5 | measured |
+| With Refract 0.2.0 bone meal gives no green sparks | 1.8 to 1.16.5 | read in code |
+| With Refract 0.2.0 lightning strikes without thunder | 1.8 to 1.16.5 | measured |
+| Copper and netherite armor say "Dyed" below their name | 1.8 to 1.16.1 | read in code |
+| With Refract 0.2.0 the player hears the saddle they put on a pig twice | 1.9 to 1.15.2 | measured |
+| With Refract 0.2.0 worn netherite armor looks like diamond armor | 1.8 to 1.15.2 | measured |
+| Netherite armor looks like dark leather armor when worn | 1.8 to 1.15.2 | measured |
+| With Refract 0.2.0 TNT, creepers and all other explosions make no sound | 1.8 to 1.14.4 | measured |
+| With Refract 0.2.0 lava that hardens doesn't hiss | 1.8 to 1.13.2 | read in code |
+| With Refract 0.2.0 an ocelot shows neither hearts nor smoke when it is fed | 1.8 to 1.13.2 | read in code |
+| With Refract 0.2.0 tools and armor break without a sound | 1.8 to 1.13.2 | measured |
+| With Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world | 1.8 to 1.13.2 | measured |
+| A horse's copper armor looks like iron armor, and its netherite armor like diamond armor | 1.8 to 1.13.2 | measured |
 | Lanterns are among those small blocks | 1.8 to 1.13.2 | measured |
 | Lecterns, looms, stonecutters, grindstones and cartography tables open as other windows | 1.8 to 1.13.2 | measured |
 | With the pack, a stack shows a wrong count for a moment when more is put on it | 1.9 to 1.13.2 | measured |
+| With the pack, a newer block or food is an older one while the player holds it | 1.9 to 1.13.2 | measured |
+| With Refract 0.2.0 crossbows shoot without a sound | 1.8 to 1.13.2 | measured |
+| With Refract 0.2.0 a turtle shows no hearts when it is fed | 1.8 to 1.12.2 | measured |
 | A mooshroom is gone for the player who brushed it until they have been away | 1.8 to 1.12.2 | measured |
+| With Refract 0.2.0 a dispenser's smoke goes the wrong way | 1.8 to 1.12.2 | read in code |
 | The game doesn't show a trident being aimed | 1.8 to 1.12.2 | read in code |
+| With Refract 0.2.0 the player's own axe takes the bark off a log without a sound | 1.8 to 1.12.2 | measured |
+| With Refract 0.2.0 tridents fly without a sound | 1.8 to 1.12.2 | measured |
 | With Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out | 1.9 to 1.11.2 | measured |
 | With Refract 0.2.0 a sign without a colour or style is blank, and a book without them has its words in quotes | 1.9 to 1.11.2 | measured |
 | There is no recipe book | 1.8 to 1.11.2 | its own game |
+| With Refract 0.2.0 other players burn and drown in silence, and note blocks on gold, clay, packed ice, wool and bone do not play | 1.8 to 1.11.2 | measured |
+| With Refract 0.2.0 a potion of healing or harming breaks without a cloud or a sound, and the others have a cloud of the wrong colour | 1.8 to 1.10.2 | read in code |
 | A shulker box opens as a chest | 1.8 to 1.10.2 | measured |
+| With Refract 0.2.0 a thrown potion looks like a bottle of water once the player has seen a dropped item | 1.9 to 1.9.4 | measured |
+| With Refract 0.2.0 blocks the player puts down and what they pick up make no sound | 1.8 to 1.8.9 | measured |
+| With Refract 0.2.0 the player doesn't hear the buttons and comparators they press, nor their own hoe and shovel | 1.8 to 1.8.9 | measured |
 | The pack is off until the player turns it on | 1.8 to 1.8.9 | measured |
 | There is no off hand and no attack cooldown to see | 1.8 to 1.8.9 | its own game |
+| The player's own netherite armor looks like diamond armor | 1.8 to 1.8.9 | measured |
 | Powder snow can be stood on | 1.8 to 1.8.9 | read in code |
 | A mount shows one rider, and elytra can't be steered | 1.8 to 1.8.9 | its own game |
 

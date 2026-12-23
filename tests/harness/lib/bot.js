@@ -1,12 +1,14 @@
 // A mineflayer bot that joins a server as a given Minecraft version and runs a fixed scenario,
 // stage by stage, each with a timeout. See docs/dev/TESTING.md, "bot".
 
-import fs from 'node:fs'
+import { randomUUID } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { clientLibrary, gameVersionOf, toProtocol, loadVersion } from './versions.js'
+import { limitedLog } from './proc.js'
 import { packetTable } from './protocol.js'
 import { textFaults } from './strict-text.js'
 import { Attributes } from './strict-attributes.js'
+import { Known } from './strict-state.js'
 
 const require = createRequire(import.meta.url)
 const mineflayer = require('mineflayer')
@@ -65,8 +67,29 @@ export function watchParser (parser, tracked, parseProblems) {
       for (const error of tracked.attributes.faults(r.data?.name, r.data?.params)) {
         parseProblems.push({ kind: 'an attribute the game makes up', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
       }
+      tracked.known ??= new Known(tracked.versionData)
+      for (const error of tracked.known.faults(r.data?.name, r.data?.params)) {
+        parseProblems.push({ kind: 'something the game fails on', state: tracked.state, name: r.data?.name ?? null, size: buffer.length, error })
+      }
     }
     return r
+  }
+}
+
+/**
+ * From 1.21.2 a client ends each tick with a packet and moves at most once in it; the server kicks for a second move. After a respawn
+ * mineflayer answers the teleport late and moves again at once.
+ */
+export function onePerTick (client) {
+  const write = client.write
+  let moved = false
+  client.write = function (name, params) {
+    if (name === 'tick_end') moved = false
+    else if (/^(?:position|position_look|look|flying)$/.test(name)) {
+      if (moved) return
+      moved = true
+    }
+    return write.call(this, name, params)
   }
 }
 
@@ -103,12 +126,10 @@ function traceValue (data) {
  */
 export function traceClient (client, file, identity) {
   const t0 = Date.now()
-  const fd = file ? fs.openSync(file, 'w') : null
-  let open = true
+  const log = file ? limitedLog(file) : null
   const line = (dir, state, name, data) => {
-    if (!open) return
     const fields = TRACE_BRIEF.has(name) ? '' : ' ' + traceValue(data)
-    fs.writeSync(fd, `${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}\n`)
+    log.line(`${String(Date.now() - t0).padStart(6)} ${dir} ${state} ${name}${fields}`)
   }
   if (file) client.on('packet', (data, meta) => line('S>C', meta.state, meta.name, data))
   const write = client.write
@@ -117,7 +138,7 @@ export function traceClient (client, file, identity) {
     if (file) line('C>S', client.state, name, params)
     return write.call(this, name, params)
   }
-  if (file) client.once('end', () => { open = false; try { fs.closeSync(fd) } catch {} })
+  if (file) client.once('end', () => log.close())
 }
 
 // The pre-flattening registry uses mixed-case mob names and 1.13 has
@@ -144,6 +165,10 @@ const BOXES_1_8 = {
   farmland: Array(16).fill([[0, 0, 0, 1, 1, 1]])
 }
 
+// How hard blocks up to 1.12.2 are in the game where minecraft-data has 0, so that a bot broke them at one click, and the one it is the
+// other way round for (tools/blocks reads that from the games too).
+const HARDNESS = [[/^double_stone_slab$|_fence_gate$/, 2], [/_mushroom_block$/, 0.2], [/^waterlily$/, 0]]
+
 // Before 1.13 prismarine-block gives every ladder, door or bed the box of metadata 0, although the data has one for each.
 function boxesByMetadata (registry, protocol) {
   const { blocks, shapes } = registry.blockCollisionShapes
@@ -151,6 +176,7 @@ function boxesByMetadata (registry, protocol) {
     const own = blocks[block.name]
     if (Array.isArray(own)) block.stateShapes = own.map(id => shapes[id])
     if (protocol === 47 && BOXES_1_8[block.name]) block.stateShapes = BOXES_1_8[block.name]
+    block.hardness = HARDNESS.find(([name]) => name.test(block.name))?.[1] ?? block.hardness
   }
 }
 
@@ -166,9 +192,41 @@ export function prepareRegistry (registry, protocol) {
 // The data of 1.17 and 1.17.1 has the height of a section without its sign, so the bot put every change below 0 that
 // comes with others in one packet far above the world.
 export function correctPackets (client, protocol) {
+  // A 1.19 game without a key leaves both the signature and the salt empty. The library makes the salt 1, and Velocity
+  // ends the connection of a client that has a salt and no signature.
+  if (protocol === 759) {
+    const write = client.write
+    client.write = function (name, params) {
+      return write.call(this, name, /^chat_(?:message|command)$/.test(name) && !client.profileKeys ? { ...params, salt: 0n } : params)
+    }
+  }
   if (protocol !== 755 && protocol !== 756) return
   client.prependListener('packet', (data, meta) => {
     if (meta.name === 'multi_block_change' && data.chunkCoordinates.y >= 2 ** 19) data.chunkCoordinates.y -= 2 ** 20
+  })
+}
+
+/**
+ * Lets `client` of 1.19.3 or newer sign what it says with `keys` (chat-keys.js), also on the next server of a proxy: the game begins a
+ * new session there and forgets what it has seen, and the library does neither.
+ */
+export function signChat (client, id, keys) {
+  client.profileKeys = keys
+  client.session = { selectedProfile: { id: id.replaceAll('-', '') } }
+  let first = true
+  client.on('login', () => {
+    // The library's own.
+    if (first) { first = false; return }
+    client._session = { index: 0, uuid: randomUUID() }
+    client._lastChatSignature = null
+    client._lastSeenMessages = new client._lastSeenMessages.constructor()
+    client._signatureCache = new client._signatureCache.constructor()
+    client.write('chat_session_update', {
+      sessionUUID: client._session.uuid,
+      expireTime: BigInt(keys.expiresOn.getTime()),
+      publicKey: keys.public.export({ type: 'spki', format: 'der' }),
+      signature: keys.signatureV2
+    })
   })
 }
 
@@ -251,6 +309,7 @@ export async function runBot ({ host = '127.0.0.1', port, version, username = 'R
   client.on('state', watch)
   // Verify the announced protocol even in multiplayer runs without packet logs.
   traceClient(client, trace, report.client)
+  if (protocol >= 768) onePerTick(client)
   // A listener that throws (mineflayer decoding a chunk, say) would otherwise take the process
   // down: record it against the packet's name and carry on.
   const emit = client.emit

@@ -13,6 +13,9 @@
 /// | drop | `discard` | nothing |
 /// | custom | `custom` | runs a handler and sends only what it asks for |
 ///
+/// For a small packet that comes hundreds of times a second, `quick` adds a leaner handler that looks at it first (`Quick`), and with
+/// `through` a chunk passes many steps in one piece (`Through`).
+///
 /// A packet that exists only on the source side and has no action is **unhandled**. A step is
 /// complete when it has none (`expect_complete`).
 ///
@@ -30,18 +33,22 @@
 /// ```
 module step
 
+import alike.{Place, put}
+import gen.packets.{packet_names}
 import mappings.lookup.{Registry}
-import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Substitution, nothing}
+import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Seen, Substitution, nothing}
 import settings.{Settings}
 import state.{Bound, Dir, Side, State, bound_name, dir_name, source_side, state_name, states, table_index}
 import textures.joined.{Joined, mark_of}
-import version.{step_name}
-import wire.{Position, Reader, Writer, to_hex}
+import textures.sounds.{Served}
+import types.column.{Column}
+import version.{CONFIGURATION_FROM, step_name}
+import wire.{Position, Reader, Uuid, Writer, to_hex}
 import words.component.{Words}
 
 /// A function that gives the packet names of a protocol in ID order, as
 /// `gen.packets.packet_names` does.
-pub type Names = fn(i32, State, Bound) -> List<String>
+pub type Names = fn(i32, State, Bound) -> List<str>
 
 /// The channel of the host's answer to `Ctx.recall`, and the answer of one that can't remember.
 pub const MEMORY: str = "refract:memory"
@@ -120,6 +127,24 @@ impl<S> Ctx<S> {
         self.effects.push(Effect.ToClientLater { name: name, start: start, end: self.bytes.len(), replaces: replaces })
     }
 
+    /// Sends a packet toward the client that is like every other of its `kind` but for what is at `places` (`alike.calx`), for what a
+    /// step sends hundreds of. The first of a kind goes through the steps between, and the others are made from what became of it. It is
+    /// in one queue with those of `to_client_later`. `kind` is a number of the step's own, above 0.
+    pub fn to_client_alike(mut self, kind: i32, name: str, body: Writer, places: [Place; 3]) {
+        if self.refused(body) {
+            return
+        }
+        let start = self.bytes.len()
+        put(body, places, mut self.bytes)
+        self.effects.push(Effect.ToClientAlike { name: name, start: start, end: self.bytes.len(), kind: kind })
+    }
+
+    /// What the steps between know has changed so that they'd make something else of the kinds of `to_client_alike` sent from now on:
+    /// the client is in another world, where the entities it had are gone, or it has another pack.
+    pub fn forget_alike(mut self) {
+        self.effects.push(Effect.ForgetAlike)
+    }
+
     /// Sends a packet toward the server. `name` is the packet's name in the protocol of this
     /// step's server side (`hi` going down, `lo` going up), in the state that side is in for
     /// serverbound packets when the packet is sent. The packet still passes through the steps
@@ -160,9 +185,14 @@ impl<S> Ctx<S> {
     /// Keeps back every clientbound play packet the server sends from now on, in order and
     /// untranslated, until `release`. `through` are the names, in the server's protocol and
     /// separated by spaces, of those that go on as usual. The engine lets go by itself after
-    /// `pipeline.HOLD_TICKS`, or when it has kept too much.
+    /// `hold.HOLD_TICKS`, or when it has kept too much.
     pub fn hold(mut self, through: str) {
         self.effects.push(Effect.Hold(String(through)))
+    }
+
+    /// Keeps back what `hold` keeps for as long again, if it hasn't been let go. `recall` leaves it a second.
+    pub fn hold_on(mut self) {
+        self.effects.push(Effect.HoldOn)
     }
 
     /// Lets go of what `hold` kept back: the engine translates it as if it came now, a few packets
@@ -175,6 +205,12 @@ impl<S> Ctx<S> {
     /// (`textures.looks`), which decides how fast it digs them (`dig_speed`).
     pub fn dressed(mut self, on: bool) {
         self.effects.push(Effect.Dressed(on))
+    }
+
+    /// Tells the engine whether the client has the recordings of the newer sounds (`textures.sounds`), so that it is told
+    /// to play them.
+    pub fn sounding(mut self, on: bool) {
+        self.effects.push(Effect.Sounding(on))
     }
 
     /// Asks the host to close the connection. Packets sent before and after this call in the
@@ -193,7 +229,8 @@ impl<S> Ctx<S> {
 
     /// Asks the host for what it remembers about this player (`remember`). The answer comes later, as a
     /// `custom_payload` of the server's on the channel `MEMORY` with one string: what was remembered, nothing
-    /// if nothing was, or `NO_MEMORY` if the host can't remember. A host without players never answers.
+    /// if nothing was, or `NO_MEMORY` if the host can't remember. A host without players never answers, and a busy
+    /// one may take long, so what `hold` keeps is let go after `hold.ANSWER_TICKS`. An answer after that still comes.
     pub fn recall(mut self) {
         self.effects.push(Effect.Recall)
     }
@@ -221,6 +258,13 @@ impl<S> Ctx<S> {
     /// `custom_payload` of the server's on the channel `READY` of `steps.s777_778.packs`.
     pub fn await_pack(mut self) {
         self.effects.push(Effect.AwaitPack)
+    }
+
+    /// Has the host send the client the chunks and the items it has once more, for one that is shown them otherwise
+    /// from now on. They come through every step as they did the first time. Nothing happens while `hold` still keeps all of
+    /// them back.
+    pub fn resend(mut self) {
+        self.effects.push(Effect.Resend)
     }
 
     /// Tells the host that the server takes only signed chat and that this client can't sign what it writes, so
@@ -296,6 +340,23 @@ impl<S> Ctx<S> {
         return String()
     }
 
+    /// The UUID of the client's own player, if the host knows it.
+    pub fn own_id(self) -> Uuid? {
+        if let s = self.settings {
+            return s.value.me
+        }
+        return none
+    }
+
+    /// Whether the client gets nothing before the server's first `login` but the connection's own packets. A Velocity
+    /// in front throws away all else for a client without a configuration, up to 1.20.1.
+    pub fn waits_for_login(self) -> bool {
+        if let s = self.settings {
+            return s.value.proxied and self.words.client < CONFIGURATION_FROM
+        }
+        return false
+    }
+
     /// Whether the host may have a pack for this client in a while (`await_pack`).
     pub fn pack_coming(self) -> bool {
         if let s = self.settings {
@@ -304,12 +365,19 @@ impl<S> Ctx<S> {
         return false
     }
 
-    /// The pack made of the server's own at `url` and Refract's for this client, if the host has it.
-    pub fn joined_pack(self, url: String) -> Joined? {
+    /// The pack with the newer sounds for this client, if the host has it and the operator wants it.
+    pub fn sound_pack(self) -> Served? {
+        let s = self.settings else return none
+        return if s.value.flag("newer_sounds") { s.value.sounds.copy() } else { none }
+    }
+
+    /// The pack made of the server's own at `url` with the SHA-1 `sha1` and Refract's for this client, if the host has it, or
+    /// the client from before a restart (`kept_packs`).
+    pub fn joined_pack(self, url: String, sha1: String) -> Joined? {
         if let s = self.settings {
             let mark = mark_of(url)
             for j in s.value.joined {
-                if j.mark == mark { return some(j.copy()) }
+                if j.mark == mark and (j.of.is_empty() or j.of == sha1) { return some(j.copy()) }
             }
         }
         return none
@@ -338,6 +406,26 @@ pub interface LoginHandler<S> {
     fn run(ctx: mut Ctx<S>, registry: mut Codec) ! Error
 }
 
+/// A handler for a small packet that comes hundreds of times a second, such as an entity's step. It gets the storage where it
+/// is, the packet, and an empty writer, and nothing that has to be made for it: a `Ctx` costs more than such a handler does. It
+/// can't send another packet, write a text or fail in a way of its own.
+///
+/// It says what goes on (`Seen`). For what it can't do it says `Full`, before it changes anything, and then the packet's own
+/// handler runs, declared with `rewrite` or `custom`. Without one it has to manage every packet.
+pub interface Quick<S> {
+    fn see(store: mut S, r: mut Reader, w: mut Writer) -> Seen ! Error
+}
+
+/// A handler for a chunk on its way through several steps, which is taken apart and put together only once for all of them
+/// (`types.column`). It changes in `column` what the packet's own handler changes in the packet, and does for the storage what
+/// that does. The packet's own handler, declared with `rewrite`, has to be there too: a chunk that can't go this way goes that one.
+///
+/// It gives false, or fails, where it can't take the chunk. The steps before it have taken it by then, and their own handlers get
+/// it a second time, as does this step's. So it may only do for the storage what can be done twice.
+pub interface Through<S> {
+    fn pass(store: mut S, column: mut Column, words: mut Words) -> bool ! Error
+}
+
 /// A packet that changes only in its texts, which `copy` writes for the client while it copies the rest
 /// (`types.text_packets`).
 pub interface Texts {
@@ -349,6 +437,8 @@ enum Callback<S> {
     Login(fn(mut Ctx<S>, mut Codec) ! Error)
     // The first protocol of a client it is for; an older client's packet is copied as it is.
     Text(fn(mut Reader, mut Writer, mut Words) ! Error, i32)
+    Quick(fn(mut S, mut Reader, mut Writer) -> Seen ! Error)
+    Through(fn(mut S, mut Column, mut Words) -> bool ! Error)
 }
 
 impl<S> Callback<S> {
@@ -363,6 +453,15 @@ impl<S> Callback<S> {
                     ctx.r.copy_rest_to(mut ctx.w)
                 }
             },
+            Callback.Quick(f) => match try f(mut ctx.store, mut ctx.r, mut ctx.w) {
+                Seen.Same => {
+                    ctx.r.seek(0usize)
+                    ctx.r.copy_rest_to(mut ctx.w)
+                },
+                Seen.Written => {},
+                Seen.Full => fail "a quick handler asks for the full one, and the packet has none",
+            },
+            Callback.Through(_) => fail "the packet has only a handler for a chunk in one piece",
         }
     }
 }
@@ -374,12 +473,19 @@ pub struct Row {
     pub state: State
     pub bound: Bound
     /// The packet's name on the side it comes from.
-    pub source: String
+    pub source: str
     pub action: Action
     /// Its name on the other side. Empty means the same name.
-    pub dest: String
+    pub dest: str
     /// Which handler runs, for a rewrite or custom.
     pub handler: usize
+    /// Which quick handler looks at the packet first, or -1.
+    pub quick: i32 = -1
+    /// Below which index the step leaves the plain entries of a metadata packet alone, or 0 (`Table.plain_below`).
+    pub first: i32 = 0
+    /// Which handler takes it as a chunk in one piece, or -1, and whether it is one that takes the packet apart (`Table.through`).
+    pub through: i32 = -1
+    pub opens: bool = false
 }
 
 /// A step being written. `S` is the step's storage type: one value of it exists per
@@ -462,6 +568,52 @@ impl<S> Table<S> {
         self.put(dir, state, bound, source, Action.Custom, "", handler)
     }
 
+    /// `Q` looks at the packet `source` before the handler already declared for it, and that one runs only when `Q` says so.
+    /// Without one, `Q` rewrites the packet by itself.
+    pub fn quick<Q: Quick<S>>(mut self, dir: Dir, state: State, bound: Bound, source: str) {
+        let quick = self.handlers.len()
+        self.handlers.push(Callback.Quick(Q.see))
+        let before = find_row(self.rows, dir, state, bound, source)
+        let declared = if let i = before { self.rows[i].handler < quick and (self.rows[i].action == Action.Rewrite or self.rows[i].action == Action.Custom) } else { false }
+        if not declared { self.put(dir, state, bound, source, Action.Rewrite, "", quick) }
+        if let i = find_row(self.rows, dir, state, bound, source) {
+            if self.rows[i].quick < 0 and (declared or self.rows[i].handler == quick) {
+                self.rows[i].quick = i32.wrap(quick)
+            } else if declared {
+                self.problems.push("{packet_label(dir, state, bound, source)}: the packet already has a quick handler")
+            }
+        }
+    }
+
+    /// The step changes nothing in a metadata packet `source` whose entries are all plain and have an index below `first`
+    /// (`types.plain.highest`), so such a packet goes by the handler already declared for it. `plain.ODD` for a step that
+    /// leaves all plain entries alone. If a quick handler is declared, it is asked about such a packet, and only about such a
+    /// one: it says `Full` for an entity whose packets the step has to see, and `Same` for the others.
+    pub fn plain_below(mut self, dir: Dir, state: State, bound: Bound, source: str, first: i32) {
+        if let i = find_row(self.rows, dir, state, bound, source) {
+            if self.rows[i].action == Action.Rewrite or self.rows[i].action == Action.Custom {
+                self.rows[i].first = first
+                return
+            }
+        }
+        self.problems.push("{packet_label(dir, state, bound, source)}: the packet has no handler it could go by")
+    }
+
+    /// The chunk `source` going down can pass this step in one piece, as `H` changes it, with the steps beside this one that say so
+    /// too. It needs the packet's own handler, declared before. With `opens`, `H` gets the packet as it came and takes it apart. The
+    /// others only get a column that such a step has opened.
+    pub fn through<H: Through<S>>(mut self, source: str, opens: bool = false) {
+        if let i = find_row(self.rows, Dir.Down, State.Play, Bound.Clientbound, source) {
+            if self.rows[i].action == Action.Rewrite {
+                self.rows[i].through = i32.wrap(self.handlers.len())
+                self.rows[i].opens = opens
+                self.handlers.push(Callback.Through(H.pass))
+                return
+            }
+        }
+        self.problems.push("{packet_label(Dir.Down, State.Play, Bound.Clientbound, source)}: the packet has no rewrite for when it can't pass in one piece")
+    }
+
     /// The packet `source` has no counterpart on the other side and needs nothing in its place.
     pub fn discard(mut self, dir: Dir, state: State, bound: Bound, source: str) {
         self.put(dir, state, bound, source, Action.Drop, "", 0usize)
@@ -501,7 +653,7 @@ impl<S> Table<S> {
             self.problems.push("{what}: the packet already has an action")
             return
         }
-        self.rows.push(Row { dir: dir, state: state, bound: bound, source: String(source), action: action, dest: String(dest), handler: handler })
+        self.rows.push(Row { dir: dir, state: state, bound: bound, source: source, action: action, dest: dest, handler: handler })
     }
 }
 
@@ -545,6 +697,37 @@ struct Live<S> {
 }
 
 impl<S> Instance for Live<S> {
+    fn see(mut self, handler: usize, r: mut Reader, w: mut Writer) -> Seen {
+        match self.handlers.value[handler] {
+            Callback.Quick(f) => {
+                if let store = mut self.store {
+                    match f(mut store, mut r, mut w) {
+                        ok(seen) => return if w.problem() == none { seen } else { Seen.Full },
+                        err(_) => {},
+                    }
+                }
+            },
+            _ => {},
+        }
+        return Seen.Full
+    }
+
+    fn pass(mut self, handler: usize, column: mut Column) -> bool {
+        match self.handlers.value[handler] {
+            Callback.Through(f) => {
+                if let store = mut self.store {
+                    var words = Words.new(self.client)
+                    match f(mut store, mut column, mut words) {
+                        ok(done) => return done,
+                        err(_) => {},
+                    }
+                }
+            },
+            _ => {},
+        }
+        return false
+    }
+
     fn run(mut self, io: own Io, codec: mut Codec) -> Io {
         var back = io
         if back.call.handler >= self.handlers.value.len() {
@@ -639,13 +822,20 @@ pub struct Hop {
     pub login_codec: bool = false
     pub action: Action
     /// The packet's name on the side it comes from.
-    pub name: String
+    pub name: str
     /// Its name on the other side. Empty for a drop and for an unhandled packet.
-    pub dest: String
+    pub dest: str
     /// The ID of `dest` on the other side **in the same state**, or -1 if that state has no
     /// packet of that name there.
     pub dest_id: i32
     pub handler: usize
+    /// The quick handler that looks at it first, or -1.
+    pub quick: i32 = -1
+    /// Below which index the step leaves the plain entries of a metadata packet alone, or 0.
+    pub first: i32 = 0
+    /// The handler that takes it as a chunk in one piece, or -1, and whether it is one that takes the packet apart.
+    pub through: i32 = -1
+    pub opens: bool = false
 }
 
 /// The protocol a packet going `bound` is in before `step` handles it in direction `dir`, and
@@ -657,42 +847,101 @@ pub fn ends(step: Step, dir: Dir, bound: Bound) -> (i32, i32) {
     }
 }
 
-fn index_of(names: List<String>, name: String) -> i32 {
-    for (i, n) in names.enumerate() {
-        if n == name {
-            return i32.wrap(i)
-        }
-    }
-    return -1
+// Where to begin looking for a packet's name among `slots` places, a power of two. A few of its letters tell most apart.
+fn first_look(name: String, slots: usize) -> usize {
+    let n = name.len()
+    if n == 0usize { return 0usize }
+    let letters = usize(name.byte_at(n - 1usize)) * 7usize + usize(name.byte_at(n / 2usize)) * 31usize + usize(name.byte_at(n / 3usize)) * 73usize + usize(name.byte_at(0usize)) * 151usize
+    return (letters + n * 13usize) & (slots - 1usize)
 }
 
-/// What `step` does in direction `dir` with each packet of `state` going `bound`, in the ID
-/// order of the side the packets come from. The engine's tables are built from this, and so is
-/// `unhandled`, so the two can't disagree.
-pub fn resolve(step: Step, dir: Dir, state: State, bound: Bound, names: Names) -> List<Hop> {
-    let (from, to) = ends(step, dir, bound)
-    let source = names(from, state, bound)
-    let dest = names(to, state, bound)
-    var hops = List<Hop>()
-    for name in source {
-        var hop = Hop { action: Action.Unhandled, name: name.copy(), dest: String(""), dest_id: -1, handler: 0usize }
-        if let i = find_row(step.rows, dir, state, bound, name) {
-            hop.action = step.rows[i].action
-            hop.handler = step.rows[i].handler
-            hop.login_codec = step.rows[i].login_codec
-            if hop.action != Action.Drop {
-                hop.dest = if step.rows[i].dest.len() == 0usize { name.copy() } else { step.rows[i].dest.copy() }
-                hop.dest_id = index_of(dest, hop.dest)
-            }
-        } else {
-            let id = index_of(dest, name)
-            if id >= 0 {
-                hop.action = Action.Same
-                hop.dest = name.copy()
-                hop.dest_id = id
-            }
+/// Where each packet is in the list of names of a protocol, a state and a direction, so that finding one is no search.
+pub struct Places {
+    // The IDs, each at its `first_look` or in the next free place after it, and -1 in the others. At least half stay free.
+    ids: List<i16>
+}
+
+impl Places {
+    pub fn of(names: List<str>) -> Places {
+        var slots = 2usize
+        while slots < names.len() * 2usize { slots *= 2usize }
+        var ids: List<i16> = [-1; slots]
+        for (id, name) in names.enumerate() {
+            var at = first_look(name, slots)
+            while ids[at] >= 0 { at = (at + 1usize) & (slots - 1usize) }
+            ids[at] = i16.wrap(id)
         }
-        hops.push(hop)
+        return Places { ids: ids }
+    }
+
+    /// The ID of `name` in `names`, the list this is made of, or -1 if there is no such packet.
+    pub fn id(self, names: List<str>, name: String) -> i32 {
+        let slots = self.ids.len()
+        var at = first_look(name, slots)
+        loop {
+            let id = self.ids[at]
+            if id < 0 or names[usize.wrap(id)] == name { return i32(id) }
+            at = (at + 1usize) & (slots - 1usize)
+        }
+    }
+}
+
+/// Every packet of a protocol, by `table_index`: the names in ID order, and where each of them is.
+pub fn listed(protocol: i32, names: Names) -> (List<List<str>>, List<Places>) {
+    var all = List<List<str>>()
+    var places = List<Places>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let list = names(protocol, state, bound)
+            places.push(Places.of(list))
+            all.push(list)
+        }
+    }
+    return (all, places)
+}
+
+/// What `step` does in direction `dir` with each packet, by `table_index` and in the ID order of the side the packets come
+/// from. The names are those of its two protocols, with their places. The engine's tables are built from this, and so is `unhandled`, so
+/// the two can't disagree. Every player who joins has it done for each step on the way, so nothing here searches.
+pub fn resolve(step: Step, dir: Dir, lo: List<List<str>>, lo_places: List<Places>, hi: List<List<str>>, hi_places: List<Places>) -> List<List<Hop>> {
+    var tables = List<List<Hop>>()
+    for state in states() {
+        for bound in [Bound.Serverbound, Bound.Clientbound] {
+            let t = table_index(state, bound)
+            tables.push(if source_side(dir, bound) == Side.Lo { by_name(lo[t], hi[t], hi_places[t]) } else { by_name(hi[t], lo[t], lo_places[t]) })
+        }
+    }
+    for row in step.rows {
+        if row.dir != dir { continue }
+        let t = table_index(row.state, row.bound)
+        let from_lo = source_side(dir, row.bound) == Side.Lo
+        let id = if from_lo { lo_places[t].id(lo[t], row.source) } else { hi_places[t].id(hi[t], row.source) }
+        if id < 0 { continue }
+        let at = usize.wrap(id)
+        var hop = Hop { login_codec: row.login_codec, action: row.action, name: row.source, dest: "", dest_id: -1, handler: row.handler, quick: row.quick, first: row.first, through: row.through, opens: row.opens }
+        if row.action != Action.Drop {
+            hop.dest = if row.dest.len() == 0usize { row.source } else { row.dest }
+            hop.dest_id = if from_lo { hi_places[t].id(hi[t], hop.dest) } else { lo_places[t].id(lo[t], hop.dest) }
+        }
+        tables[t][at] = hop
+    }
+    return tables
+}
+
+// What becomes of the packets of `from` in a step that says nothing: those the other side has pass, the others are unhandled.
+fn by_name(from: List<str>, to: List<str>, places: Places) -> List<Hop> {
+    var hops = List<Hop>()
+    // Most names are as far from their place on the other side as the one before.
+    var shift = 0
+    for (i, name) in from.enumerate() {
+        let near = i32.wrap(i) + shift
+        let id = if near >= 0 and usize.wrap(near) < to.len() and to[usize.wrap(near)] == name { near } else { places.id(to, name) }
+        if id >= 0 {
+            shift = id - i32.wrap(i)
+            hops.push(Hop { action: Action.Same, name: name, dest: name, dest_id: id, handler: 0usize })
+        } else {
+            hops.push(Hop { action: Action.Unhandled, name: name, dest: "", dest_id: -1, handler: 0usize })
+        }
     }
     return hops
 }
@@ -717,11 +966,14 @@ impl Display for Unhandled {
 /// they come from, have no counterpart of the same name on the other side and have no action.
 pub fn unhandled(step: Step, dir: Dir, names: Names) -> List<Unhandled> {
     var out = List<Unhandled>()
+    let (lo, lo_places) = listed(step.lo, names)
+    let (hi, hi_places) = listed(step.hi, names)
+    let tables = resolve(step, dir, lo, lo_places, hi, hi_places)
     for state in states() {
         for bound in [Bound.Serverbound, Bound.Clientbound] {
-            for hop in resolve(step, dir, state, bound, names) {
+            for hop in tables[table_index(state, bound)] {
                 if hop.action == Action.Unhandled {
-                    out.push(Unhandled { lo: step.lo, hi: step.hi, dir: dir, state: state, bound: bound, name: hop.name.copy() })
+                    out.push(Unhandled { lo: step.lo, hi: step.hi, dir: dir, state: state, bound: bound, name: String(hop.name) })
                 }
             }
         }
@@ -729,21 +981,10 @@ pub fn unhandled(step: Step, dir: Dir, names: Names) -> List<Unhandled> {
     return out
 }
 
-// Materialize each table once. The generated Names provider constructs a fresh
-// list of strings on every call, including for repeated checks of play rows.
-fn packet_tables(names: Names, protocol: i32) -> List<List<String>> {
-    var tables = List<List<String>>()
+fn exists_in_any_state(names: List<List<str>>, places: List<Places>, bound: Bound, name: String) -> bool {
     for state in states() {
-        for bound in [Bound.Serverbound, Bound.Clientbound] {
-            tables.push(names(protocol, state, bound))
-        }
-    }
-    return tables
-}
-
-fn exists_in_any_state(tables: List<List<String>>, bound: Bound, name: String) -> bool {
-    for state in states() {
-        if index_of(tables[table_index(state, bound)], name) >= 0 {
+        let t = table_index(state, bound)
+        if places[t].id(names[t], name) >= 0 {
             return true
         }
     }
@@ -759,12 +1000,12 @@ pub fn mistakes(step: Step, names: Names) -> List<String> {
         out.push(p.copy())
     }
     let login = table_index(State.Login, Bound.Serverbound)
-    let lo = packet_tables(names, step.lo)
+    let (lo, lo_places) = listed(step.lo, names)
     if lo[login].is_empty() {
         out.push("there are no packet names for protocol {step.lo}")
         return out
     }
-    let hi = packet_tables(names, step.hi)
+    let (hi, hi_places) = listed(step.hi, names)
     if hi[login].is_empty() {
         out.push("there are no packet names for protocol {step.hi}")
         return out
@@ -772,7 +1013,7 @@ pub fn mistakes(step: Step, names: Names) -> List<String> {
     for row in step.rows {
         let (from, to) = ends(step, row.dir, row.bound)
         let t = table_index(row.state, row.bound)
-        let source = if from == step.lo { index_of(lo[t], row.source) } else { index_of(hi[t], row.source) }
+        let source = if from == step.lo { lo_places[t].id(lo[t], row.source) } else { hi_places[t].id(hi[t], row.source) }
         if source < 0 {
             let what = packet_label(row.dir, row.state, row.bound, row.source)
             out.push("{what}: protocol {from} has no such packet in that state")
@@ -782,8 +1023,8 @@ pub fn mistakes(step: Step, names: Names) -> List<String> {
             continue
         }
         // The other side may be in another state when the packet arrives.
-        let dest = if row.dest.len() == 0usize { row.source.copy() } else { row.dest.copy() }
-        let exists = if to == step.lo { exists_in_any_state(lo, row.bound, dest) } else { exists_in_any_state(hi, row.bound, dest) }
+        let dest = if row.dest.len() == 0usize { row.source } else { row.dest }
+        let exists = if to == step.lo { exists_in_any_state(lo, lo_places, row.bound, dest) } else { exists_in_any_state(hi, hi_places, row.bound, dest) }
         if not exists {
             let what = packet_label(row.dir, row.state, row.bound, row.source)
             out.push("{what}: protocol {to} has no {bound_name(row.bound)} packet `{dest}` to send it as")
@@ -819,23 +1060,23 @@ pub fn expect_complete(step: Step, names: Names) ! Error {
 
 // Two made-up protocols, 1 and 2, for the tests below. Protocol 2 renames `chat` to
 // `chat_message`, has `extra` that 1 lacks and lacks `old` that 1 has.
-fn toy_names(protocol: i32, state: State, bound: Bound) -> List<String> {
+fn toy_names(protocol: i32, state: State, bound: Bound) -> List<str> {
     if protocol != 1 and protocol != 2 {
         return []
     }
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if state != State.Play {
         return []
     }
     if bound == Bound.Clientbound {
         if protocol == 1 {
-            return [String("keep_alive"), String("chat"), String("old")]
+            return ["keep_alive", "chat", "old"]
         }
-        return [String("extra"), String("keep_alive"), String("chat_message")]
+        return ["extra", "keep_alive", "chat_message"]
     }
-    return [String("keep_alive"), String("position")]
+    return ["keep_alive", "position"]
 }
 
 struct Counter {
@@ -890,14 +1131,20 @@ fn run_toy(instance: mut dyn Instance, handler: usize, body: own List<u8>) -> Io
     return instance.run(Io { call: toy_call(handler), r: Reader.new(body), w: Writer.new(), effects: [], bytes: [], fault: none }, mut codec)
 }
 
+fn toy_table(step: Step, dir: Dir, bound: Bound) -> List<Hop> {
+    let (lo, lo_places) = listed(step.lo, toy_names)
+    let (hi, hi_places) = listed(step.hi, toy_names)
+    return resolve(step, dir, lo, lo_places, hi, hi_places)[table_index(State.Play, bound)].copy()
+}
+
 @test
 fn a_rename_covers_both_directions() {
     let step = toy_step()
-    let down = resolve(step, Dir.Down, State.Play, Bound.Clientbound, toy_names)
+    let down = toy_table(step, Dir.Down, Bound.Clientbound)
     assert(down.len() == 3usize)
     assert(down[2].name == "chat_message" and down[2].action == Action.Rename)
     assert(down[2].dest == "chat" and down[2].dest_id == 1)
-    let up = resolve(step, Dir.Up, State.Play, Bound.Clientbound, toy_names)
+    let up = toy_table(step, Dir.Up, Bound.Clientbound)
     assert(up[1].name == "chat" and up[1].action == Action.Rename)
     assert(up[1].dest == "chat_message" and up[1].dest_id == 2)
 }
@@ -905,10 +1152,10 @@ fn a_rename_covers_both_directions() {
 @test
 fn unmentioned_packets_are_same_or_unhandled() {
     let step = toy_step()
-    let serverbound = resolve(step, Dir.Down, State.Play, Bound.Serverbound, toy_names)
+    let serverbound = toy_table(step, Dir.Down, Bound.Serverbound)
     assert(serverbound[0].action == Action.Same and serverbound[0].dest_id == 0)
     assert(serverbound[1].action == Action.Same and serverbound[1].dest_id == 1)
-    let up = resolve(step, Dir.Up, State.Play, Bound.Clientbound, toy_names)
+    let up = toy_table(step, Dir.Up, Bound.Clientbound)
     assert(up[0].name == "keep_alive" and up[0].action == Action.Same and up[0].dest_id == 1)
     assert(up[2].name == "old" and up[2].action == Action.Drop and up[2].dest_id == -1)
 }
@@ -953,6 +1200,34 @@ fn mistakes_in_a_table_are_found() {
 
     let unknown = mistakes(Step.stub(1, 3), toy_names)
     assert(unknown.len() == 1usize and unknown[0] == "there are no packet names for protocol 3", "{unknown}")
+}
+
+struct Passing {}
+
+impl Quick<Nothing> for Passing {
+    fn see(store: mut Nothing, r: mut Reader, w: mut Writer) -> Seen ! Error { return Seen.Same }
+}
+
+@test
+fn a_packet_has_at_most_one_quick_handler() {
+    var t = Table<Nothing>.new(1, 2)
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong == [String("down play clientbound `keep_alive`: the packet already has a quick handler"), String("down play clientbound `chat_message`: the packet already has an action")], "{wrong}")
+}
+
+@test
+fn only_a_packet_with_a_handler_can_go_by_it() {
+    var t = Table<Nothing>.new(1, 2)
+    t.quick<Passing>(Dir.Down, State.Play, Bound.Clientbound, "keep_alive")
+    t.plain_below(Dir.Down, State.Play, Bound.Clientbound, "keep_alive", 9)
+    t.discard(Dir.Down, State.Play, Bound.Clientbound, "chat_message")
+    t.plain_below(Dir.Down, State.Play, Bound.Clientbound, "chat_message", 9)
+    let wrong = mistakes(t.build(nothing), toy_names)
+    assert(wrong == [String("down play clientbound `chat_message`: the packet has no handler it could go by")], "{wrong}")
 }
 
 @test
@@ -1051,4 +1326,26 @@ fn a_refused_value_fails_the_handler() {
     let io = run_toy(mut instance, 0usize, [])
     assert((io.fault ?? String("")) == "String too big (was 6 characters, max 3)")
     assert(io.effects.len() == 0usize)
+}
+
+@test
+fn a_name_is_found_where_it_is_without_a_search() {
+    for protocol in [47, 340, 477, 578, 754, 763, 767, 773, 779] {
+        let (all, places) = listed(protocol, packet_names)
+        for (t, names) in all.enumerate() {
+            let slots = places[t].ids.len()
+            var looks = 0usize
+            for (id, name) in names.enumerate() {
+                assert(places[t].id(names, name) == i32.wrap(id), "{protocol} has lost {name}")
+                var at = first_look(name, slots)
+                looks += 1
+                while i32(places[t].ids[at]) != i32.wrap(id) {
+                    at = (at + 1usize) & (slots - 1usize)
+                    looks += 1
+                }
+            }
+            assert(looks <= names.len() * 2usize, "{protocol} looks {looks} times for {names.len()} names")
+            assert(places[t].id(names, "no_such_packet") == -1)
+        }
+    }
 }

@@ -8,6 +8,12 @@ export const HOME = { x: 8, y: -60, z: 8 }
 export const at = (dx, dy, dz) => ({ x: HOME.x + dx, y: HOME.y + dy, z: HOME.z + dz })
 export const spot = p => `${p.x} ${p.y} ${p.z}`
 
+/**
+ * Waits until the clock shows another millisecond. What the client has got by now is then older than the next `Date.now()`, so a
+ * stage that looks at what came since doesn't find what it has just waited for.
+ */
+async function moment () { for (const now = Date.now(); Date.now() === now;) await sleep(1) }
+
 export class StageContext {
   constructor ({ server, client, options = {}, log = () => {} }) {
     Object.assign(this, { server, client, options, log, protocol: client.protocol, username: server.username })
@@ -36,7 +42,10 @@ export class StageContext {
     for (const deadline = Date.now() + ms; ;) {
       this.client.alive()
       const value = await ready()
-      if (value) return value
+      if (value) {
+        await moment()
+        return value
+      }
       if (Date.now() > deadline) return null
       await sleep(25)
     }

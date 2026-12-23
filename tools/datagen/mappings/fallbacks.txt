@@ -36,7 +36,7 @@ fallback block icicle | sulfur_spike -> pointed_dripstone
 fallback block shelf_mushroom -> brown_mushroom
 fallback block calcite_pillar -> quartz_pillar
 fallback block polished_calcite_bricks -> quartz_bricks
-fallback block chiseled_soulshale -> chiseled_deepslate
+fallback block chiseled_soulshale -> dark_prismarine
 fallback block snow_bricks -> snow_block
 fallback block packed_ice_bricks -> packed_ice
 fallback block sulfur | potent_sulfur -> yellow_terracotta
@@ -44,15 +44,14 @@ fallback block polished_sulfur -> smooth_sandstone
 fallback block sulfur_bricks -> cut_sandstone
 fallback block chiseled_sulfur -> chiseled_sandstone
 fallback block cinnabar -> red_terracotta
-fallback block polished_cinnabar -> smooth_red_sandstone
+fallback block polished_cinnabar | chiseled_cinnabar -> red_terracotta
 fallback block cinnabar_bricks -> bricks
-fallback block chiseled_cinnabar -> chiseled_red_sandstone
 fallback block ~sulfur_brick -> sandstone
 fallback block ~sulfur -> sandstone
 fallback block ~cinnabar_brick -> brick
 fallback block ~cinnabar -> brick
 fallback block ~polished_sulfur -> smooth_sandstone
-fallback block ~polished_cinnabar -> smooth_red_sandstone
+fallback block ~polished_cinnabar -> brick
 fallback block ~calcite -> diorite
 fallback block ~polished_calcite_brick -> diorite
 fallback block snow_brick_wall -> diorite_wall
@@ -62,8 +61,8 @@ fallback block straw_bed -> yellow_bed
 fallback block ~poplar -> oak
 
 # Shapes come in fewer materials than whole blocks do. A shape takes the material its whole block
-# takes, and where that has no shapes the nearest colour among those dug with the same tool in about
-# the same time. Time matters most when the stand-in takes longer: the server waits for the client.
+# takes, and where that has no shapes the nearest colour. No pack gives a shape its own look, so this
+# colour is what everybody sees. How long it takes to dig doesn't matter: engine/dig_speed.calx sees to that.
 fallback block stone_stairs -> stone_brick_stairs
 fallback block granite_* | polished_granite_* -> brick_*
 fallback block diorite_* | polished_diorite_* -> quartz_*
@@ -71,33 +70,34 @@ fallback block andesite_slab | polished_andesite_slab -> stone_slab
 fallback block andesite_* | polished_andesite_* -> stone_brick_*
 fallback block end_stone_brick_* -> sandstone_*
 fallback block dark_prismarine_* -> stone_brick_*
-fallback block polished_blackstone_* -> stone_*
+fallback block blackstone_* | polished_blackstone_* -> nether_brick_* | stone_* -- nearly black; there are no nether brick buttons and plates
 fallback block cobbled_deepslate_* -> cobblestone_*
-fallback block polished_deepslate_* -> polished_andesite_*
-fallback block deepslate_brick_* | deepslate_tile_* -> stone_brick_*
+fallback block polished_deepslate_* -> polished_blackstone_* | polished_andesite_*
+fallback block deepslate_brick_* | deepslate_tile_* -> polished_blackstone_brick_* | stone_brick_*
 fallback block tuff_wall -> andesite_wall
-fallback block resin_brick_* -> brick_*
+fallback block resin_brick_* -> red_sandstone_*
 fallback block white_concrete_* -> smooth_quartz_*
 fallback block orange_concrete_* -> smooth_red_sandstone_*
 fallback block magenta_concrete_* | purple_concrete_* | blue_concrete_* | pink_concrete_* -> purpur_*
 fallback block light_blue_concrete_* -> prismarine_brick_*
-fallback block yellow_concrete_* | lime_concrete_* -> smooth_sandstone_*
+fallback block yellow_concrete_* | lime_concrete_* -> bamboo_*
 fallback block gray_concrete_* -> polished_blackstone_*
 fallback block light_gray_concrete_* -> stone_*
 fallback block cyan_concrete_* -> prismarine_*
-fallback block brown_concrete_* -> mud_brick_*
+fallback block brown_concrete_* -> spruce_*
 fallback block green_concrete_* -> dark_prismarine_*
 fallback block red_concrete_* -> red_nether_brick_*
 fallback block black_concrete_* -> nether_brick_*
-# Wool is dug by hand, which of all stairs and slabs only wooden ones can be.
-fallback block white_wool_* | light_gray_wool_* -> pale_oak_*
-fallback block orange_wool_* -> acacia_*
-fallback block magenta_wool_* | purple_wool_* -> crimson_*
-fallback block light_blue_wool_* | cyan_wool_* | blue_wool_* -> warped_*
+fallback block white_wool_* -> smooth_quartz_*
+fallback block light_gray_wool_* -> andesite_*
+fallback block gray_wool_* -> deepslate_brick_*
+fallback block black_wool_* -> nether_brick_*
+fallback block orange_wool_* -> smooth_red_sandstone_*
+fallback block red_wool_* -> acacia_*
+fallback block pink_wool_* | magenta_wool_* | purple_wool_* | blue_wool_* -> purpur_*
+fallback block light_blue_wool_* -> prismarine_brick_*
+fallback block cyan_wool_* -> prismarine_*
 fallback block yellow_wool_* | lime_wool_* -> bamboo_*
-fallback block pink_wool_* -> cherry_*
-fallback block red_wool_* -> mangrove_*
-fallback block gray_wool_* | black_wool_* -> dark_oak_*
 fallback block brown_wool_* -> spruce_*
 fallback block green_wool_* -> oak_*
 
@@ -106,14 +106,24 @@ fallback block pale_oak_log -> dark_oak_log
 fallback block pale_oak_wood -> dark_oak_wood
 fallback block pale_oak_leaves -> dark_oak_leaves
 fallback block pale_oak_sapling -> dark_oak_sapling
+fallback block cherry_sapling -> allium -- pink on a thin stem
 fallback block potted_pale_oak_sapling -> potted_dark_oak_sapling
 fallback block potted_mangrove_propagule -> potted_oak_sapling
-fallback block ~pale_oak -> birch -- the planks are nearly white; its bark, leaves and sapling are dark oak's
+fallback block stripped_pale_oak_log | stripped_pale_oak_wood -> quartz_pillar -- nearly white, and it lies as the log does
+fallback block pale_oak_planks -> smooth_quartz -- the planks are nearly white
+fallback block pale_oak_stairs -> smooth_quartz_stairs
+fallback block pale_oak_slab -> smooth_quartz_slab
+fallback block ~pale_oak -> birch -- its bark, leaves and sapling are dark oak's
+fallback block cherry_log -> dark_oak_log -- the bark is nearly black
+fallback block cherry_wood -> dark_oak_wood
 fallback block ~cherry -> birch -- pink wood, light like birch
 fallback block ~mangrove -> jungle -- reddish wood
 fallback block ~bamboo -> oak -- bamboo planks are yellow
 fallback block ~crimson -> dark_oak -- nether wood, red
-fallback block ~warped -> spruce -- nether wood, teal
+fallback block warped_planks -> dark_prismarine -- nether wood, teal like no other wood
+fallback block warped_stairs -> dark_prismarine_stairs
+fallback block warped_slab -> dark_prismarine_slab
+fallback block ~warped -> spruce
 fallback block crimson_stem -> dark_oak_log -- nether stems are logs
 fallback block warped_stem -> spruce_log
 fallback block stripped_crimson_stem -> stripped_dark_oak_log
@@ -121,6 +131,12 @@ fallback block stripped_warped_stem -> stripped_spruce_log
 fallback block attached_pumpkin_stem -> pumpkin_stem -- before 1.13 a stem turned to its fruit by itself
 fallback block attached_melon_stem -> melon_stem
 fallback block ~hyphae -> wood -- nether hyphae are wood
+fallback block stripped_oak_log | stripped_oak_wood -> oak_planks
+fallback block stripped_spruce_log | stripped_spruce_wood -> spruce_planks
+fallback block stripped_birch_log | stripped_birch_wood -> birch_planks
+fallback block stripped_jungle_log | stripped_jungle_wood -> jungle_planks
+fallback block stripped_acacia_log | stripped_acacia_wood -> acacia_planks
+fallback block stripped_dark_oak_log | stripped_dark_oak_wood -> dark_oak_planks
 fallback block ~stripped -> -
 fallback block ~hanging_sign -> sign
 fallback block bamboo -> sugar_cane
@@ -130,15 +146,25 @@ fallback block bamboo_mosaic -> oak_planks
 fallback block crimson_nylium | warped_nylium -> netherrack
 fallback block crimson_fungus -> red_mushroom
 fallback block warped_fungus -> brown_mushroom
-fallback block crimson_roots | warped_roots | nether_sprouts -> dead_bush
+fallback block crimson_roots -> poppy
+fallback block warped_roots | nether_sprouts -> blue_orchid
 fallback block weeping_vines | weeping_vines_plant | twisting_vines | twisting_vines_plant -> vine
 fallback block shroomlight -> glowstone
-fallback block nether_wart_block | warped_wart_block -> red_wool
+fallback block nether_wart_block -> red_wool
+fallback block warped_wart_block -> cyan_wool
 
-# Copper. The stairs, slabs, doors and the rest keep their shape whatever their stage and wax; a
-# whole block goes to the plain one. Bricks are reddish and dug with a pickaxe at two thirds of
-# copper's hardness, near enough for the server to accept a dig timed for them, which stone's half
-# is not. A copper door opens by hand, which an iron one does not on the client.
+# Copper. Its colour is its age, so each stage has a stand-in of its own: red, brown, green and sea green.
+# A copper door opens by hand, which an iron one does not on the client.
+fallback block weathered_cut_copper_stairs | *_weathered_cut_copper_stairs -> prismarine_stairs
+fallback block weathered_cut_copper_slab | *_weathered_cut_copper_slab -> prismarine_slab
+fallback block weathered_cut_copper | *_weathered_cut_copper -> prismarine
+fallback block oxidized_cut_copper_stairs | *_oxidized_cut_copper_stairs -> prismarine_brick_stairs
+fallback block oxidized_cut_copper_slab | *_oxidized_cut_copper_slab -> prismarine_brick_slab
+fallback block oxidized_cut_copper | *_oxidized_cut_copper -> prismarine_bricks
+fallback block exposed_copper_door | *_exposed_copper_door -> jungle_door
+fallback block exposed_copper_trapdoor | *_exposed_copper_trapdoor -> jungle_trapdoor
+fallback block weathered_copper_door | oxidized_copper_door | *_weathered_copper_door | *_oxidized_copper_door -> warped_door | birch_door
+fallback block weathered_copper_trapdoor | oxidized_copper_trapdoor | *_weathered_copper_trapdoor | *_oxidized_copper_trapdoor -> warped_trapdoor | birch_trapdoor
 fallback block cut_copper_stairs | *cut_copper_stairs -> brick_stairs
 fallback block cut_copper_slab | *cut_copper_slab -> brick_slab
 fallback block cut_copper | *cut_copper -> bricks
@@ -152,9 +178,15 @@ fallback block ~waxed -> -
 fallback block ~exposed -> -
 fallback block ~weathered -> -
 fallback block ~oxidized -> -
-fallback block copper_block -> iron_block
-fallback block copper | chiseled_copper -> copper_block | iron_block -- `copper` is what is left of `exposed_copper`
-fallback block raw_copper_block -> iron_block
+fallback block exposed_chiseled_copper | *_exposed_chiseled_copper | exposed_copper_grate | *_exposed_copper_grate -> exposed_copper
+fallback block weathered_chiseled_copper | *_weathered_chiseled_copper | weathered_copper_grate | *_weathered_copper_grate -> weathered_copper
+fallback block oxidized_chiseled_copper | *_oxidized_chiseled_copper | oxidized_copper_grate | *_oxidized_copper_grate -> oxidized_copper
+fallback block exposed_copper -> polished_granite
+fallback block weathered_copper -> prismarine
+fallback block oxidized_copper -> prismarine_bricks
+fallback block copper_block -> terracotta
+fallback block copper | chiseled_copper -> copper_block | terracotta -- `copper` is what is left of a grate
+fallback block raw_copper_block -> granite
 fallback block copper_bulb -> redstone_lamp
 fallback block lightning_rod -> end_rod
 fallback block ~copper -> iron
@@ -163,17 +195,18 @@ fallback block ~copper -> iron
 fallback block ~deepslate -> -
 fallback block deepslate | reinforced_deepslate -> stone
 fallback block cobbled_deepslate -> cobblestone
-fallback block polished_deepslate -> polished_andesite | stone
-fallback block chiseled_deepslate -> chiseled_stone_bricks | stone_bricks
+fallback block polished_deepslate -> polished_blackstone | polished_andesite | stone
+fallback block deepslate_bricks | deepslate_tiles -> polished_blackstone_bricks | stone_bricks
+fallback block cracked_deepslate_bricks | cracked_deepslate_tiles -> cracked_polished_blackstone_bricks | cracked_stone_bricks
+fallback block chiseled_deepslate -> chiseled_polished_blackstone | chiseled_stone_bricks | stone_bricks
 fallback block ~tuff -> stone
 fallback block tuff -> andesite | stone
 fallback block calcite -> diorite | stone
 fallback block dripstone_block -> granite | stone
 fallback block pointed_dripstone -> cobblestone_wall
+fallback block blackstone | polished_blackstone | polished_blackstone_bricks | cracked_polished_blackstone_bricks | chiseled_polished_blackstone -> nether_bricks
 fallback block ~blackstone -> cobblestone
-fallback block blackstone -> cobblestone
 fallback block gilded_blackstone -> gold_ore
-fallback block polished_blackstone -> stone | cobblestone
 fallback block basalt | polished_basalt | smooth_basalt -> stone
 fallback block ~mud -> -
 fallback block mud | packed_mud -> dirt
@@ -195,7 +228,7 @@ fallback block ~bricks -> stone_bricks
 
 # Nether and End.
 fallback block ancient_debris -> obsidian
-fallback block netherite_block -> diamond_block
+fallback block netherite_block -> gray_concrete | gray_wool
 fallback block crying_obsidian | respawn_anchor -> obsidian
 # The server puts a player back who walks into a block that is bigger there than on the client. Soul sand is 2/16 lower and slows.
 fallback block soul_soil -> coarse_dirt
@@ -209,7 +242,7 @@ fallback block chain | iron_chain -> nether_brick_fence
 fallback block amethyst_block | budding_amethyst -> purpur_block | purple_stained_glass | stone
 # Small, non-solid markers for crystal growths. A full amethyst block would trap the player.
 fallback block amethyst_cluster | large_amethyst_bud | medium_amethyst_bud | small_amethyst_bud -> allium
-fallback block raw_iron_block -> iron_block
+fallback block raw_iron_block -> light_gray_terracotta
 fallback block raw_gold_block -> gold_block
 fallback block tinted_glass -> black_stained_glass | glass
 fallback block moss_block -> green_wool
@@ -235,8 +268,10 @@ fallback block sculk | sculk_catalyst -> black_wool | obsidian
 fallback block sculk_sensor | calibrated_sculk_sensor -> daylight_detector
 fallback block sculk_shrieker -> stone
 fallback block frogspawn -> lily_pad
-fallback block ochre_froglight | verdant_froglight | pearlescent_froglight -> glowstone
-fallback block honey_block -> slime_block
+fallback block ochre_froglight -> glowstone
+fallback block verdant_froglight | pearlescent_froglight -> sea_lantern
+# As clear and as yellow. Slime is green, and throws whoever lands on it up again.
+fallback block honey_block -> orange_stained_glass
 fallback block honeycomb_block -> hay_block
 fallback block beehive | bee_nest -> oak_planks
 fallback block target -> hay_block
@@ -245,19 +280,25 @@ fallback block composter -> cauldron
 fallback block barrel -> crafting_table
 fallback block smoker | blast_furnace -> furnace
 fallback block cartography_table | fletching_table | smithing_table -> crafting_table
-fallback block grindstone | stonecutter -> stone
+# An anvil is as gray, as narrow and lies the same way. A stonecutter is 9/16 high, a slab 8/16.
+fallback block grindstone -> anvil
+fallback block stonecutter -> cobblestone_slab
+fallback item stonecutter -> stone -- a slab in the hand goes onto another slab
 fallback block loom -> crafting_table
 fallback block lectern -> bookshelf
 fallback block chiseled_bookshelf -> bookshelf
-fallback block bell -> stone
+fallback block bell -> gold_block
 fallback block soul_lantern -> lantern
 fallback block lantern -> torch
 fallback block soul_campfire -> campfire
 # Solid and 7/16 high, where fire is neither.
 fallback block campfire -> spruce_slab
 fallback block scaffolding -> ladder
-fallback block sweet_berry_bush -> dead_bush
-fallback block cornflower | lily_of_the_valley | wither_rose | torchflower | open_eyeblossom | closed_eyeblossom -> poppy
+fallback block sweet_berry_bush -> spruce_sapling
+fallback block cornflower -> blue_orchid
+fallback block lily_of_the_valley -> white_tulip
+fallback block wither_rose -> dead_bush
+fallback block torchflower | open_eyeblossom | closed_eyeblossom -> poppy
 fallback block pink_petals -> pink_tulip
 fallback block wildflowers -> dandelion
 fallback block leaf_litter -> dead_bush
@@ -270,16 +311,19 @@ fallback block suspicious_sand -> sand
 fallback block suspicious_gravel -> gravel
 fallback block sniffer_egg -> red_mushroom_block
 fallback block turtle_egg -> flower_pot
-fallback block crafter | vault | trial_spawner -> spawner | dispenser
+# A crafter's top is where a dropper's isn't: prefer.txt has every way it can stand.
+fallback block crafter -> dropper
+fallback block vault | trial_spawner -> spawner | dispenser
 fallback block heavy_core -> stone
 fallback block creaking_heart -> oak_log
 fallback block test_block | test_instance_block -> structure_block
 fallback block jigsaw -> structure_block
-# Technical blocks have no exact equivalent. Keep the marker passable and the light luminous.
+# Technical blocks have no exact equivalent. Keep the marker passable. A light itself is hidden (prefer.txt).
 fallback block structure_void -> tripwire
 fallback block light -> torch
 fallback block barrier -> bedrock
-fallback block dried_ghast | dried_kelp_block -> hay_block
+fallback block dried_ghast -> andesite
+fallback block dried_kelp_block -> green_terracotta
 fallback block kelp | kelp_plant | seagrass | tall_seagrass | sea_pickle -> water
 fallback block bubble_column -> water
 fallback block conduit -> beacon
@@ -290,6 +334,11 @@ fallback block dead_brain_coral -> dead_brain_coral_fan
 fallback block dead_bubble_coral -> dead_bubble_coral_fan
 fallback block dead_fire_coral -> dead_fire_coral_fan
 fallback block dead_horn_coral -> dead_horn_coral_fan
+fallback block tube_coral_block -> blue_concrete
+fallback block brain_coral_block -> pink_concrete
+fallback block bubble_coral_block -> magenta_concrete
+fallback block fire_coral_block -> red_concrete
+fallback block horn_coral_block -> yellow_concrete
 fallback block *_coral_block -> stone
 fallback block dead_tube_coral* | dead_brain_coral* | dead_bubble_coral* | dead_fire_coral* | dead_horn_coral* -> dead_bush
 fallback block tube_coral* -> blue_orchid
@@ -329,15 +378,16 @@ shape block *_banner -> white_banner
 shape item *_shulker_box | shulker_box -> purple_shulker_box | trapped_chest
 shape block *_shulker_box -> purple_shulker_box | chest
 shape block shulker_box -> purple_shulker_box | chest
-shape block *_glazed_terracotta -> *_terracotta | terracotta
-shape block *_concrete_powder -> sand
+fallback block orange_glazed_terracotta -> orange_terracotta
+fallback block black_glazed_terracotta -> black_terracotta
+shape block *_glazed_terracotta -> *_wool | terracotta -- its glaze is as bright as wool, plain terracotta is dull
+shape block *_concrete_powder -> *_wool
 shape block *_concrete -> *_wool | white_wool
 shape block *_wall_head | *_wall_skull -> skeleton_wall_skull
 shape block *_head | *_skull -> skeleton_skull
 shape block *_ore -> stone
 shape block *_bars -> iron_bars
 shape block *_lantern -> torch
-shape block *_golem_statue -> stone
 
 # Items with no block. Item rules also try the block rules above.
 #
@@ -466,18 +516,23 @@ shape item *_ingot -> iron_ingot
 # Blocks older versions lack, with a near neighbour.
 fallback block pumpkin -> carved_pumpkin -- 1.13 split the old pumpkin (with a face) into carved_pumpkin and a faceless pumpkin
 fallback block copper_chest -> chest
-fallback block *_shelf -> bookshelf
+fallback block *_shelf -> bookshelf -- the item. The block is a trapdoor against the wall (prefer.txt)
+fallback block copper_golem_statue | waxed_copper_golem_statue -> copper_block
+fallback block exposed_copper_golem_statue | waxed_exposed_copper_golem_statue -> exposed_copper
+fallback block weathered_copper_golem_statue | waxed_weathered_copper_golem_statue -> weathered_copper
+fallback block oxidized_copper_golem_statue | waxed_oxidized_copper_golem_statue -> oxidized_copper
 fallback block magma_block -> netherrack
 fallback block end_rod -> torch
 fallback block observer -> dispenser
 fallback block bone_block -> quartz_block
 fallback block structure_block | repeating_command_block | chain_command_block -> command_block
-fallback block chorus_plant | chorus_flower -> end_stone
+fallback block chorus_plant | chorus_flower -> purple_terracotta
 fallback block end_stone_bricks -> end_stone
-fallback block purpur_block | purpur_pillar -> end_stone
+fallback block purpur_block | purpur_pillar -> magenta_terracotta
 fallback block quartz_bricks -> quartz_block
-fallback block resin_block -> red_terracotta | terracotta | red_sandstone
-fallback block resin_bricks | chiseled_resin_bricks -> bricks
+fallback block resin_block -> orange_concrete | orange_wool
+fallback block resin_bricks -> red_sandstone
+fallback block chiseled_resin_bricks -> chiseled_red_sandstone
 fallback block polished_blackstone_bricks | deepslate_bricks | deepslate_tiles -> stone_bricks
 fallback block cracked_polished_blackstone_bricks | cracked_deepslate_bricks | cracked_deepslate_tiles -> cracked_stone_bricks
 fallback block nether_gold_ore -> gold_ore
@@ -526,6 +581,16 @@ fallback block candle_cake -> cake
 fallback block copper_torch -> torch
 fallback block copper_wall_torch -> wall_torch | torch
 fallback block golden_dandelion -> dandelion
+# In a pot stands what the plant is outside of one.
+fallback block potted_cornflower | potted_warped_roots -> potted_blue_orchid
+fallback block potted_lily_of_the_valley -> potted_white_tulip
+fallback block potted_wither_rose -> potted_dead_bush
+fallback block potted_torchflower | potted_open_eyeblossom | potted_closed_eyeblossom | potted_crimson_roots -> potted_poppy
+fallback block potted_crimson_fungus -> potted_red_mushroom
+fallback block potted_warped_fungus -> potted_brown_mushroom
+fallback block potted_cherry_sapling -> potted_allium
+fallback block potted_golden_dandelion -> potted_dandelion
+fallback block potted_poplar_sapling | potted_azalea_bush | potted_flowering_azalea_bush -> potted_oak_sapling
 fallback block potted_* -> flower_pot
 
 # Last resorts for blocks and items.
@@ -544,7 +609,8 @@ fallback entity_type ocelot -> Ozelot
 fallback entity_type wolf -> Wolf
 fallback entity_type panda | polar_bear | sniffer -> polar_bear | cow | Cow -- a horse is wider, but takes the right click a sword or a shield needs
 fallback entity_type bee | parrot -> parrot | bat | Bat
-fallback entity_type allay | copper_golem -> vex -- it holds things too
+fallback entity_type allay -> vex -- it holds things too
+fallback entity_type copper_golem -> iron_golem -- as small as the real one, and a vex before 1.20.5: engine/steps/s772_773/golems.calx
 fallback entity_type vex -> bat | Bat
 fallback entity_type pillager | vindicator | evoker | illusioner -> vindicator | vindication_illager | witch | Witch
 fallback entity_type wandering_trader -> villager | Villager
@@ -568,6 +634,7 @@ fallback entity_type happy_ghast -> ghast
 fallback entity_type armadillo -> ocelot
 fallback entity_type creaking | creaking_transient -> creaking | wither_skeleton
 fallback entity_type shulker -> endermite | Endermite
+fallback entity_type Shulker -> LavaSlime -- a box a block wide, if it is told so: engine/steps/s047_107/entities.calx
 fallback entity_type mooshroom -> MushroomCow
 fallback entity_type snow_golem | snowman -> snowman | SnowMan
 fallback entity_type iron_golem | villager_golem -> villager_golem | VillagerGolem
@@ -644,6 +711,52 @@ fallback particle @default -> poof | explode
 
 # Sounds. recordings.txt goes first: a sound that plays the same recordings under another name.
 fallback sound @entity -> entity -- entity.<mob>.<x> goes to the mob the entity rules give
+# The voices of 1.21.5 (wolves) and 26.1: several for one kind of mob, and others for its young. An older game has the one, and the
+# server sends that of the young half again as high as it always has (`LivingEntity.getVoicePitch`).
+fallback sound entity.wolf_angry.* | entity.wolf_big.* | entity.wolf_cute.* | entity.wolf_grumpy.* | entity.wolf_puglin.* | entity.wolf_sad.* -> entity.wolf.*
+fallback sound entity.cow_moody.* -> entity.cow.*
+fallback sound entity.pig_big.* | entity.pig_mini.* | entity.baby_pig.* -> entity.pig.*
+fallback sound entity.chicken_picky.* | entity.baby_chicken.* -> entity.chicken.*
+fallback sound entity.cat_royal.* | entity.baby_cat.* -> entity.cat.*
+fallback sound entity.baby_wolf.* -> entity.wolf.*
+fallback sound entity.baby_horse.* -> entity.horse.*
+fallback sound entity.baby_nautilus.* -> entity.nautilus.*
+fallback sound entity.goat.screaming.* -> entity.goat.*
+fallback sound entity.frostbite.* -> entity.zombie.* -- it is shown as one
+fallback sound entity.sulfur_cube.jump -> entity.slime.jump -- and this one as a slime
+fallback sound entity.sulfur_cube.hurt -> entity.slime.hurt
+fallback sound entity.sulfur_cube.death -> entity.slime.death
+fallback sound entity.small_sulfur_cube.jump -> entity.slime.jump_small
+fallback sound entity.small_sulfur_cube.squish -> entity.slime.squish_small
+fallback sound entity.small_sulfur_cube.hurt -> entity.slime.hurt_small
+fallback sound entity.small_sulfur_cube.death -> entity.slime.death_small
+fallback sound entity.cat.stray_ambient | entity.cat.beg_for_food -> entity.cat.ambient
+fallback sound entity.ocelot.* -> entity.cat.* -- up to 1.13.2 an ocelot has the voice of a cat
+fallback sound entity.slime.jump_small -> entity.small_slime.jump
+fallback sound entity.slime.squish_small -> entity.small_slime.squish
+fallback sound entity.ghastling.* -> entity.happy_ghast.*
+fallback sound entity.puffer_fish.hurt -> entity.cod.hurt
+fallback sound entity.puffer_fish.death -> entity.cod.death
+# The same mob in the water or out of it, a young one, or the same thing done by another.
+fallback sound entity.drowned.ambient_water -> entity.drowned.ambient
+fallback sound entity.drowned.hurt_water -> entity.drowned.hurt
+fallback sound entity.drowned.death_water -> entity.drowned.death
+fallback sound entity.dolphin.ambient_water -> entity.dolphin.ambient
+fallback sound entity.skeleton_horse.ambient_water -> entity.skeleton_horse.ambient
+fallback sound entity.nautilus.ambient_land -> entity.nautilus.ambient
+fallback sound entity.nautilus.hurt_land -> entity.nautilus.hurt
+fallback sound entity.nautilus.death_land -> entity.nautilus.death
+fallback sound entity.zombie_nautilus.ambient_land -> entity.zombie_nautilus.ambient
+fallback sound entity.zombie_nautilus.hurt_land -> entity.zombie_nautilus.hurt
+fallback sound entity.zombie_nautilus.death_land -> entity.zombie_nautilus.death
+fallback sound entity.turtle.hurt_baby -> entity.turtle.hurt
+fallback sound entity.turtle.death_baby -> entity.turtle.death
+fallback sound entity.polar_bear.ambient_baby | entity.polar_bear.baby_ambient -> entity.polar_bear.ambient
+fallback sound entity.pillager.celebrate -> entity.pillager.ambient
+fallback sound entity.vindicator.celebrate -> entity.vindicator.ambient
+fallback sound entity.goat.milk | entity.mooshroom.milk | entity.mooshroom.suspicious_milk -> entity.cow.milk
+fallback sound entity.player.hurt_* -> entity.player.hurt
+fallback sound entity.player.splash.high_speed -> entity.player.splash
 # Wood: the kinds of 1.19.3 and later have recordings of their own.
 fallback sound ~bamboo_wood_hanging_sign | ~nether_wood_hanging_sign | ~cherry_wood_hanging_sign -> hanging_sign
 fallback sound block.hanging_sign.* -> block.wood.*
@@ -666,6 +779,10 @@ fallback sound block.sniffer_egg.plop -> entity.chicken.egg
 fallback sound block.sniffer_egg.crack -> entity.turtle.egg_crack
 fallback sound block.sniffer_egg.hatch -> entity.turtle.egg_hatch
 fallback sound block.vault.reject_rewarded_player -> block.vault.insert_item_fail
+fallback sound block.copper_door.* -> block.iron_door.*
+fallback sound block.copper_trapdoor.* -> block.iron_trapdoor.*
+fallback sound block.bell.use -> block.note_block.bell | block.note.bell | block.note.pling
+fallback sound block.eyeblossom.* -> intentionally_empty | ui.button.click -- not a chest, as `*.open` below would have it
 # A note block with a head on it.
 fallback sound block.note_block.imitate.creeper -> entity.creeper.primed
 fallback sound block.note_block.imitate.zombie -> entity.zombie.ambient
@@ -674,17 +791,36 @@ fallback sound block.note_block.imitate.wither_skeleton -> entity.wither_skeleto
 fallback sound block.note_block.imitate.piglin -> entity.piglin.ambient
 fallback sound block.note_block.imitate.ender_dragon -> entity.ender_dragon.ambient
 fallback sound block.note_block.* -> block.note_block.harp | block.note.harp
+fallback sound block.note.* -> block.note.harp -- 1.12 calls it that, and 1.11.2 has five instruments
 # What a player or a mob does.
 fallback sound item.brush.brushing.sand.complete | item.brush.brushing.gravel.complete -> item.brush.brush_sand_completed
 fallback sound item.brush.brush_sand_completed -> block.sand.break
 fallback sound item.brush.brushing.* -> item.brush.brushing
 fallback sound item.brush.brushing -> block.sand.hit
+fallback sound item.axe.strip -> block.wood.hit
 fallback sound entity.sniffer.drop_seed -> entity.chicken.egg
 fallback sound entity.sniffer.digging | entity.sniffer.digging_stop -> block.rooted_dirt.hit
 fallback sound entity.sniffer.idle | entity.sniffer.scenting | entity.sniffer.sniffing -> entity.sniffer.ambient -- as the mob it is shown as
 fallback sound entity.sniffer.searching | entity.sniffer.happy -> entity.sniffer.ambient
+fallback sound entity.copper_golem_weathered.hurt | entity.copper_golem_oxidized.hurt -> entity.iron_golem.hurt
+fallback sound entity.copper_golem_weathered.death | entity.copper_golem_oxidized.death -> entity.iron_golem.death
+fallback sound entity.copper_golem_weathered.step | entity.copper_golem_oxidized.step -> entity.iron_golem.step
 fallback sound entity.camel.dash -> entity.horse.jump
+fallback sound entity.wind_charge.wind_burst | entity.breeze.wind_burst -> entity.ender_dragon.flap -- a rush of air
 fallback sound entity.camel.step_sand -> entity.camel.step
+fallback sound entity.ender_eye.death | entity.endereye.death -> intentionally_empty | ui.button.click -- it breaks, nobody dies
+# What is worn, carried and thrown.
+fallback sound item.armor.equip_copper -> item.armor.equip_iron
+fallback sound item.armor.equip_netherite -> item.armor.equip_diamond
+fallback sound item.armor.equip_turtle | item.armor.equip_wolf -> item.armor.equip_generic
+fallback sound item.armor.equip_nautilus -> entity.horse.armor
+fallback sound item.bucket.fill_* -> item.bucket.fill
+fallback sound item.bucket.empty_* -> item.bucket.empty
+fallback sound item.lead.tied -> entity.leash_knot.place
+fallback sound item.lead.untied -> entity.leash_knot.break
+fallback sound item.crossbow.shoot | item.trident.throw | entity.drowned.shoot -> entity.arrow.shoot
+fallback sound item.trident.hit | item.trident.hit_ground -> entity.arrow.hit
+fallback sound item.spear.hit | item.spear_wood.hit -> entity.player.attack.strong
 # Music.
 fallback sound music.overworld.cherry_grove -> music.overworld.meadow
 fallback sound music.overworld.forest | music.overworld.flower_forest | music.overworld.jungle -> music.overworld.jungle_and_forest

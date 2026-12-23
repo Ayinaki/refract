@@ -17,6 +17,13 @@ export const edit = (file, edits) => edits.length ? { kind: 4, file, edits } : c
  */
 export const pieces = (file, how, pictures, more = []) => ({ kind: 5, file, how, pictures, ...more.length && { more } })
 
+/**
+ * The model in `file` turned by `x` and `y` as a blockstates file does, with every element larger by `grow` thousandths of a sixteenth on each side and
+ * without what only a block has. `how` says as engine/textures/turned.calx reads it how the pictures are turned first, and `without` which sides of the
+ * block go, a bit for each.
+ */
+export const turnedBy = (file, how, x, y, grow, without) => ({ kind: 6, file, how, turn: x / 90 + y / 90 * 4, grow, without })
+
 // In the order the engine has them.
 const SIDES = ['down', 'up', 'north', 'south', 'west', 'east']
 
@@ -27,6 +34,9 @@ export const bare = name => name.replace(/^minecraft:/, '')
 export const SINCE = {
   // Light from the front on a model with sides, in a slot. 1.15.2 to 1.16.5 light the wrong sides then.
   front: 755,
+  // All of the world's height, and so the clouds where they should be. The games before see the world 64 blocks too high
+  // (docs/steps/notes/s754_755.md), and draw their clouds at a height of their own, which is right above the sea.
+  sky: 755,
   // A texture of a model as {"sprite": ..., "force_translucent": ...}, not just its name.
   sprites: 775,
   // "shade_direction_override" in place of "shade": false.
@@ -155,8 +165,8 @@ function plain ({ name, __comment, comment, shade_direction_override: up, ...e }
   return up ? { ...e, shade: false } : e
 }
 
-// The file a model has its elements from: its own or one of its parents'.
-function shaped (jar, name) {
+/** The file a model has its elements from: its own or one of its parents'. */
+export function shaped (jar, name) {
   const file = `models/${bare(name)}.json`
   const m = jar.json(file)
   return m.elements ? file : shaped(jar, m.parent)
@@ -314,9 +324,25 @@ export class Files {
     return `${space}:${name}`
   }
 
+  /**
+   * The armor `name` as a trim that covers all of the armor beneath, for games that draw trims and go by the item for the rest: a picture for the
+   * leggings and one for the other pieces, and their place in the list the game has of such pictures.
+   */
+  trims (name) {
+    if (name !== 'copper') throw new Error(`engine/textures/trims.calx has no trim for ${name} armor`)
+    const pictures = { [`worn_${name}`]: 'humanoid', [`worn_leggings_${name}`]: 'humanoid_leggings' }
+    for (const [own, layer] of Object.entries(pictures)) this.put(`assets/refract/textures/trims/models/armor/${own}.png`, copy(`textures/entity/equipment/${layer}/${name}.png`))
+    this.put('assets/minecraft/atlases/armor_trims.json', text({ sources: Object.keys(pictures).map(own => ({ type: 'single', resource: `refract:trims/models/armor/${own}` })) }))
+  }
+
   /** The picture in `file`, written anew in full color where the client would misread it. */
   readable (file) {
     return this.protocol < SINCE.plainPictures && misread(this.newest.read(file)) ? tint(file, 0xFFFFFF) : copy(file)
+  }
+
+  /** No clouds: a picture of Minecraft's own with nothing in it in the place of theirs. */
+  clearSky () {
+    this.files.set('assets/minecraft/textures/environment/clouds.png', this.readable('textures/block/redstone_dust_overlay.png'))
   }
 
   /** A picture that code draws with, such as a chest's. */

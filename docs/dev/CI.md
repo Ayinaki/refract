@@ -4,12 +4,29 @@
 |---|---|---|
 | `ci.yml` | Every pull request, every push to `main`, by `nightly.yml`, and by hand | Checks, formatting, unit tests on Linux and Windows, and the sweeps over every version ([TESTING](TESTING.md)) |
 | `real-client.yml` | By hand | Mojang's own client ([REAL_CLIENTS](REAL_CLIENTS.md)) |
-| `nightly.yml` | Every night at 01:23 UTC, and by hand | Mojang's own client in all 52 versions on what is on `main`, the code of 51 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), [online login](TESTING.md#online-login), [a bot's whole session](TESTING.md#direct-plugin-sessions) on each version, and all of `ci`. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
-| `reads.yml` | By `nightly.yml` and `release-file.yml`, and by hand for a branch | The games' own code on [every value a server can send](TESTING.md#what-the-games-themselves-read) |
+| `nightly.yml` | Every night at 01:23 UTC, at 03:47 if GitHub has dropped that one ([`nightly-due.mjs`](../../.github/scripts/nightly-due.mjs)), and by hand | Mojang's own client in all 52 versions on what is on `main`, [five of them on one server](REAL_CLIENTS.md#several-at-once), the code of 51 of them on [every value a server can send](TESTING.md#what-the-games-themselves-read), [online login](TESTING.md#online-login), [a bot's whole session](TESTING.md#direct-plugin-sessions) on each version, and all of `ci`. A red one is somebody's to look at the next morning: a branch only plays what [its change reaches](REAL_CLIENTS.md#only-what-a-change-reaches) |
+| `reads.yml` | By `nightly.yml` and `release-file.yml`, and by hand for a branch | The games' own code on [every value a server can send](TESTING.md#what-the-games-themselves-read), and the server's on every value a player can |
 | `release-file.yml` | By hand | The round before a release: builds its one file and plays it in every way there is, on both systems ([below](#the-round-before-a-release)) |
 
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is
 running (`gh run list`) before you start something large.
+
+## How long it takes
+
+Before is 21 and 22 December, now is the night to 23 December. With the wait for a machine, where it says so.
+
+| | Before | Now |
+|---|---|---|
+| `ci` for a pull request | 9 to 10 minutes | 3 min 23 s in the middle of 66 green runs, wait included, and 4 min 46 s of the next 60, when all 40 machines were in use |
+| `ci` for a change of the docs alone | the same | half a minute |
+| Every item, every packet, and the logins, for each version | 111, 96 and 32 s | 94, 52 and 13 s |
+| Calcite for a branch | 228 to 342 s, compiled anew | 4 s, from what `main` has stored. The first runs after Refract asks for a newer Calcite still compile it |
+| The tour of Mojang's client on 1.8.9, 1.16.5, 1.21.4 and 26.2 | 108, 147, 126 and 140 s | 70, 101, 82 and 98 to 107 s |
+| The bots' whole session on each version, at night | 545 s | 226 s |
+| What the games read, the longest machine's part | 564 s | 414 s |
+| The one file for a release | 114 to 119 s | 44 s |
+
+What a pull request no longer looks at itself is told [below](#only-what-a-change-reaches). `main` and the night do.
 
 ## The checks of a pull request
 
@@ -18,7 +35,7 @@ The first job, "What the change reaches", takes some seconds and says which of t
 | Job | What | On |
 |---|---|---|
 | Calx check | `calx check` and `fmt --check`, four files at a time (`.github/scripts/calx-ci.sh`) | Linux, Windows |
-| Calx test | `calx test` for every file with tests, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
+| Calx test | The engine's tests as one program on one machine of each system, and `calx test` for each of the other files with tests ([below](#the-engines-tests-as-one-program)). On `main` and at night `calx test` for every file, four at a time, on two machines with Linux and three with Windows | Linux, Windows |
 | Plugin | `calx doctor` and the native plugin | Linux, Windows |
 | Every packet on every version (1 to 2) | The sweeps over blocks, slots, texts, tags, statistics, commands, entities, sounds and the slowest call, and the generated tables, four programs at a time on a machine (`together.sh`) | Linux |
 | Every item (1 to 3) | Every item to a third of the versions and back. The last also puts the three together, fails if a version is missing, and compares `docs/ITEMS.md` | Linux |
@@ -28,11 +45,23 @@ The first job, "What the change reaches", takes some seconds and says which of t
 A new check goes where it fits, and into a job of its own when that job would take longer than the others. Take a program that uses one processor
 into `SWEEPS` of `.github/scripts/ci-plan.mjs`, and tell `tests/harness/lib/reach.js` of it. A new push to a pull request stops the run of the one before.
 
-Which machine runs a test file follows from the file's name. To run one machine's share yourself: `calx-ci.sh test 1/3`; without a part it runs
+On `main` the file's name says which machine runs a test file. To run one machine's share yourself: `calx-ci.sh test 1/3`; without a part it runs
 them all. A test of the harness fails when `ci.yml` leaves a part out. If a test takes more than about ten seconds, name it in `slow` in that script.
 
 To run a part of the item sweep yourself: `item-table.js <xlate> --part 1/3 --out part-1.json`, and `item-table.js --from <folder> --check` for the whole.
 
+
+### The engine's tests as one program
+
+`calx test` takes one file, and builds a program of all that the file uses. The engine has more than 300 files with tests, which need nearly the same, so compiling was most of the work. For a pull request that reaches more than eight
+of them, [`engine-tests.js`](../../tests/harness/bin/engine-tests.js) writes a copy of the engine with one more module that calls all the tests, and compiles that once, with `-O1`. Calx's checks of a program's memory stay in it.
+What fails there runs once more by itself, and that counts: the log has its message and trace.
+
+A file with tests has a process of its own in it, and in the five longest files each test has. So a test that crashes takes along only what comes after it in its file. The run counts the tests in the sources, and one that `calx test` hasn't called
+`ok` by its name is red, whether it failed or never ran. When nothing has been said for three minutes, the first file nothing is known of is stopped and named, and the others go on without it.
+
+**What a pull request no longer finds by itself:** a fault that only shows when a file is compiled alone or without `-O1`, such as an import that only the other files' tests make work. `main` runs each file by itself, so it finds that minutes after the merge,
+and so do the nightly and `ci` by hand. To run it on a branch before the merge: `gh workflow run ci.yml --ref <branch>`. A pull request that changes `ci.yml`, or something else that decides how the checks run, also does that.
 
 ### Only what a change reaches
 
@@ -48,6 +77,9 @@ A pull request runs what its change can turn red and nothing else, and so does `
 jobs of it, and the run's page says what runs, what doesn't, and why. Everything runs when the change touches `ci.yml`, a script or an action that it uses, a `package.json` or a kind of file nobody has told
 `reach.js` about, and also when the answer can't be read. The other workflows, and what only they use, reach no check of `ci`: only a run of theirs says whether they work.
 
+**One at a time on `main`.** A run there always finishes. When several merges come meanwhile, only the newest waits and the others show as cancelled: it runs what has changed since all was green, theirs
+too. When it is red, its page names every file it looked at, and one of the commits since the last green run did it.
+
 **The versions.** A step only touches clients older than itself. So when only steps have changed, the sweeps and "Every item" look at the versions those steps reach. Are there more than 16 of
 them, one of each kind stands for the rest (`KINDS` in `lib/reach.js`) with the newest that is reached. **A fault that only shows on one of the others is then found by `main`, minutes after the merge**, and
 the run's page names the versions that were looked at. Every version is still looked at when anything else of the engine changes, such as `mappings.bin`, and by a sweep that has itself changed.
@@ -59,7 +91,7 @@ Which of `ci` runs for a change in one file, for example:
 | File | What runs |
 |---|---|
 | A page of `docs/` that no program compares | Nothing |
-| A scene of `real-client.yml`, or that workflow itself | Nothing: only the visits play it |
+| A scene of `real-client.yml`, a plugin it asks for (`tests/harness/plugins/`), or that workflow itself | Nothing: only the visits play it |
 | `tests/harness/lib/real-client/logs.js` | 4 files of Node tests |
 | `plugin/refract_plugin.calx` | `calx check` of one file, the plugin, 2 files of Node tests |
 | `tools/textures/match.js` | Every resource pack made from nothing (`packs.yml`), and the Node tests that read what it makes |
@@ -68,20 +100,41 @@ Which of `ci` runs for a change in one file, for example:
 
 A tie that `reach.js` doesn't know would leave out a check that matters. So every run notes which files the sweeps and Node tests open, and is red when one of them isn't known.
 
+### The rule for `main`
+
+Nothing gets into `main` before `ci` is green for it, since 22 December. The repository has one rule for that, the ruleset "main needs ci": one branch, one required check, and nobody is exempt.
+A push straight to `main` is refused for the owner too, so a small change of one's own also goes by a pull request. Who may merge is as before, no review is asked for, and a branch needn't be up to date with `main` first.
+
+So this can be said as soon as the pull request is open, and GitHub merges it when `ci` is green, or leaves it open when it is red:
+
+```sh
+gh pr merge <number> --auto --squash
+```
+
+- **A red one stays.** The next push runs `ci` again, and GitHub merges when that is green. `gh pr merge <number> --disable-auto` takes it back.
+- **One with a conflict stays too**, and `ci` doesn't start for it. Merge `main` into the branch with [`merge-main.js`](TESTING.md#merging-main).
+- **Two that are green alone can be red together**, as neither has seen the other. `ci` on `main` finds that, and whoever merged last mends it at once.
+
+**To turn it off**, the owner opens the repository on GitHub, then Settings, Rules, Rulesets, "main needs ci", sets Enforcement status to Disabled and saves. Active turns it on again. Or from a machine where the owner is logged in:
+
+```sh
+gh api -X PUT repos/TrygveDev/refract/rulesets/30271547 -f enforcement=disabled      # active turns it on again
+```
+
 ## The round before a release
 
 One run of `release-file.yml` ([BUILDING](BUILDING.md#a-release) has the command):
 
 | Job | What | Machines |
 |---|---|---|
-| Windows library, refract.calcite | Both libraries at the same time, starting from what `ci` compiled on `main`. The second job packs the file once the first is done (`wait-for-artifact.sh`) | 2 |
-| Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time | 2 |
+| Windows library, Linux ARM64 library, refract.calcite | All three libraries at the same time, the x64 ones starting from what `ci` compiled on `main`. The third job packs the file once the other two are done (`wait-for-artifact.sh`) | 3 |
+| Drag and drop | A server nobody has set up, a restart, and an update from the version before, at the same time, on Linux x64, Linux ARM64 and Windows. On ARM64 the update is left out while the version before has no library for it, as 0.2.0 hasn't | 3 |
 | Sessions 0 to 3 | A whole session of a bot on each of the 52 versions, four at a time | 8 |
-| Reads | The code of the 51 games before 26.4.1 reads every value a server can send (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 2 |
+| Reads | The code of the 51 games before 26.4.1 reads every value a server can send, and 26.4.1's every value they can (`reads.yml`, [TESTING](TESTING.md#what-the-games-themselves-read)), beside the rest from the start | 5 |
 | Visits | Mojang's own client on each of the 52 versions ([REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release)) | 26, with two visits on each |
 | Online login | A session that is valid and one that isn't, on each of the 50 versions up to 26.3, and then what a player says where the server asks for signed chat and where it doesn't, on the 48 below 26.2 ([TESTING](TESTING.md#online-login)). It is the job `Bots` of the visits, and runs without any visits too | 1 |
 
-After the build that is 39 of the 40 machines there are. What waits in line makes the round longer, so tell the others first. For a round that leaves them room:
+After the build that is three more than the 40 machines there are, so the last three jobs start when the first are through. What else waits in line makes the round longer, so tell the others first. For a round that leaves them room:
 `-f visits=eras` plays 12 versions of Mojang's client instead of all, and `-f visits=none` none of them.
 
 **The last whole round** is run 51062524840 of 22 December, on `e861a999` with #336 and #339, before #348 made the packs in smaller steps. It took 9 minutes and 40 seconds. All 104 sessions went through every stage,
@@ -117,6 +170,12 @@ its own branch or `main` has stored**, never another branch's. So `main` stores,
 
 **Nothing is built twice from the same sources.** The sum in the last two is made from what is in the sources, the compiler and, for the plugin, the Calcite that packs it (`built-key.sh`), and
 not from the commit. So a branch that changes a test or a page takes the files of `main`, and a second run on a branch those of the first. A release is always built.
+
+**The translator is linked without ThinLTO** (`CALX_LTO=0`), here as in `check.js`. On four machines that each did both (run 51237426200, 23 December) a build after one comment more in `engine/wire.calx` went from 18 to 26 seconds
+down to 1 to 2, all ten sweeps together took 5 to 8 seconds longer, and every sweep said the same. So the sweeps no longer see the engine as the optimized link leaves it. The plugin still goes through it, and the bots,
+the visits and the round before a release play that one.
+
+**Windows links on all processors already.** One thread took 262 seconds against 217 (run 51208240954), and leaving out the line numbers 171 against 138 (run 51208705376), so neither was kept.
 
 After each push to `main` the job `tidy` runs `.github/scripts/tidy-caches.mjs`. It deletes all of Calx's builds but the
 two newest of each system and kind, all finished files but the two newest of each kind on each branch, and every copy a branch keeps of something `main` has. To see what it would delete:

@@ -31,14 +31,14 @@ on:
         description: How many milliseconds late each way is
         default: "0"
       pack:
-        description: "yes, no, broken (yes, and the download fails), own (the server has a pack too) or early (yes, and the client joins while the packs are made): wait for Refract's resource packs and answer so"
+        description: "yes, no, broken (yes, and the download fails), own (the server has a pack too), sounds (yes, and somebody with that version was there before, so the newer sounds are ready), early (yes, and the client joins while the packs are made) or late (that takes so long that the game asks in the middle of a scene): wait for Refract's resource packs and answer so"
         default: ""
       control:
         description: Also run each client on Mojang's own server, to tell its own warnings apart
         type: boolean
         default: true
       at_once:
-        description: How many versions to play at the same time. The repository's other workflows share the machines
+        description: How many versions to play at the same time, and how many programs of bots. The repository's other workflows share the machines
         default: "4"
       per_machine:
         description: "How many versions share a machine, one or two"
@@ -54,10 +54,10 @@ on:
         description: "Play the refract.calcite of this run of release-file.yml instead of building one (its number)"
         default: ""
       calcite:
-        description: A public Calcite release to play on, such as nightly-2026-12-22 (empty for the commit the SDK comes from)
+        description: A public Calcite release to play on, such as nightly-2026-12-23 (empty for the commit the SDK comes from)
         default: ""
       bots:
-        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5. More than one: a semicolon between them"
+        description: "Also run this program of tests/harness/bin on Linux, with its options, such as: textures.js --restarts 1.16.5. More than one: a semicolon between them, and each has a machine of its own"
         default: ""
   # The same, for release-file.yml. `file_run` is then its own run, and the first job waits for the file.
   workflow_call:
@@ -71,6 +71,8 @@ on:
       at_once: { type: string, required: true }
       per_machine: { type: string, required: true }
       bots: { type: string, required: true }
+      # Versions that play on one server besides, on a machine of their own, as `together` has them.
+      several: { type: string, default: "" }
 
 permissions:
   contents: read
@@ -87,6 +89,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       machines: ${{ steps.plan.outputs.machines }}
+      bots: ${{ steps.plan.outputs.bots }}
       calcite: ${{ steps.calcite.outputs.key }}
     steps:
       - uses: actions/checkout@v4
@@ -110,8 +113,10 @@ jobs:
         id: plan
         env:
           VERSIONS: ${{ inputs.versions }}
+          BOTS: ${{ inputs.bots }}
           PER_MACHINE: ${{ inputs.together && '5' || inputs.per_machine }}
           TOGETHER: ${{ inputs.together }}
+          SEVERAL: ${{ inputs.several }}
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$PER_MACHINE" =~ ^[12]$ || "$TOGETHER" = true ]] || { echo "::error::per_machine is 1 or 2"; exit 1; }
@@ -130,9 +135,13 @@ jobs:
             VERSIONS="$(sed -n "s/^  \[[0-9]*, \[.*'\([0-9.]*\)'\]\],\{0,1\}$/\1/p" harness/tests/harness/lib/versions.js | paste -sd,)"
           fi
           # One list for each machine. An old and a new version share one, so that no machine gets two slow ones.
-          echo "machines=$(jq -cn --arg v "$VERSIONS" --argjson each "$PER_MACHINE" '
-            $v | split(",") | map(gsub("\\s"; "")) | map(select(. != "")) | . as $all
-            | (($all | length) / $each | ceil) as $n | [range($n) as $i | [$all[range($i; $all | length; $n)]]]')" >> "$GITHUB_OUTPUT"
+          echo "machines=$(jq -cn --arg v "$VERSIONS" --arg several "$SEVERAL" --argjson each "$PER_MACHINE" '
+            def list: split(",") | map(gsub("\\s"; "")) | map(select(. != ""));
+            ($v | list) as $all | (($all | length) / $each | ceil) as $n
+            | [range($n) as $i | [$all[range($i; $all | length; $n)]]] + [$several | list | select(. != [])]')" >> "$GITHUB_OUTPUT"
+
+          # Each program of the bots with its options, for a machine of its own.
+          echo "bots=$(jq -cn --arg b "$BOTS" '$b | split(";") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != "")) | to_entries | map({number: (.key + 1), run: .value, program: (.value | split(" ")[0])})')" >> "$GITHUB_OUTPUT"
 
       - name: See which test plugins the scene asks for
         id: beside
@@ -175,6 +184,7 @@ jobs:
           builds: plugin
 
       - name: Fetch the display's packages for the clients
+        if: steps.plan.outputs.machines != '[]'
         uses: ./harness/.github/actions/display
         with:
           store: true
@@ -246,6 +256,9 @@ jobs:
       max-parallel: ${{ fromJSON(inputs.at_once) }}
       matrix:
         versions: ${{ fromJSON(needs.build.outputs.machines) }}
+    env:
+      # What the folder and the artifact are called. More than two on a machine are always on one server.
+      FOLDER: ${{ (inputs.together || matrix.versions[2]) && 'together' || format('client-{0}', matrix.versions[0]) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -284,7 +297,6 @@ jobs:
           CONTROL: ${{ inputs.control }}
           LATENCY: ${{ inputs.latency }}
           PACK: ${{ inputs.pack }}
-          TOGETHER: ${{ inputs.together }}
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           args=(--downloads "$RUNNER_TEMP/mojang" --tools "$RUNNER_TEMP/display"
@@ -301,8 +313,8 @@ jobs:
           if [ -n "$PACK" ]; then args+=(--pack "$PACK"); fi
           if [ "$CONTROL" != true ]; then args+=(--no-control); fi
           if [ -n "$BUDGET" ]; then args+=(--budget "$BUDGET"); fi
-          if [ "$TOGETHER" = true ]; then
-            exec node tests/harness/bin/real-client.js --version "${VERSIONS// /,}" --out "$RUNNER_TEMP/out/client-${VERSIONS%% *}" --size 960x540 "${args[@]}" --scenario together
+          if [ "$FOLDER" = together ]; then
+            exec node tests/harness/bin/real-client.js --version "${VERSIONS// /,}" --out "$RUNNER_TEMP/out/together" --size 960x540 "${args[@]}" --scenario together
           fi
           slot=100
           for version in $VERSIONS; do
@@ -317,24 +329,24 @@ jobs:
 
       - name: What was said as the display was installed
         if: always()
-        run: grep -nE '^(dpkg|E:|Err:|W:)|rror' "$RUNNER_TEMP/display.log" || true
+        run: grep -nE '^(dpkg|E:|Err:|W:|real)|rror' "$RUNNER_TEMP/display.log" || true
 
       # A version has an artifact of its own, with or without another on the same machine.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: client-${{ matrix.versions[0] }}
+          name: ${{ env.FOLDER }}
           path: |
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.log
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.txt
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.md
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/*.json
-            ${{ runner.temp }}/out/client-${{ matrix.versions[0] }}/**/shots/*.png
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.log
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.txt
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.md
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/*.json
+            ${{ runner.temp }}/out/${{ env.FOLDER }}/**/shots/*.png
           retention-days: 14
           # Pictures don't get smaller, and trying took ten seconds.
           compression-level: 1
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.versions[1] && !inputs.together
+        if: always() && matrix.versions[1] && env.FOLDER != 'together'
         with:
           name: client-${{ matrix.versions[1] }}
           path: |
@@ -348,11 +360,16 @@ jobs:
 
   # Not the game but the harness's bots, for what only Linux shows, such as a hot restart.
   bots:
-    name: Bots
+    name: Bots ${{ matrix.number }} (${{ matrix.program }})
     needs: build
-    if: inputs.bots != ''
+    if: needs.build.outputs.bots != '[]'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.at_once) }}
+      matrix:
+        include: ${{ fromJSON(needs.build.outputs.bots) }}
     steps:
       - uses: actions/checkout@v4
 
@@ -378,32 +395,30 @@ jobs:
 
       - name: Run
         env:
-          BOTS: ${{ inputs.bots }}
+          BOTS: ${{ matrix.run }}
           REFRACT_CALCITE: ${{ github.workspace }}/calcite-bin/calcite
           REFRACT_HARNESS_CACHE: ${{ runner.temp }}/harness-cache
         run: |
           mkdir -p build/plugin
           cp "$RUNNER_TEMP/bundle/refract.calcite" build/plugin/
-          IFS=';' read -ra programs <<< "$BOTS"
-          failed=0
-          number=0
-          for program in "${programs[@]}"; do
-            number=$((number + 1))
-            read -ra args <<< "$program"
-            [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
-            # One has the folder for itself, more than one a folder each.
-            out="$RUNNER_TEMP/bots"
-            [ "${#programs[@]}" = 1 ] || out="$out/$number-${args[0]%.js}"
-            mkdir -p "$out"
-            node "tests/harness/bin/${args[0]}" --task bots "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; failed=1; }
-          done
-          exit $failed
+          read -ra args <<< "$BOTS"
+          [[ "${args[0]}" =~ ^[a-z0-9-]+\.js$ ]] || { echo "::error::bots starts with the name of a program in tests/harness/bin"; exit 1; }
+          out="$RUNNER_TEMP/bots"
+          mkdir -p "$out"
+          # Ports from 31000 on. Linux hands out those from 32768 on to whoever connects, so a server may find one of them taken.
+          node "tests/harness/bin/${args[0]}" --slot 100 "${args[@]:1}" --log-dir "$out" --out "$out/report.json" || { echo "::error::${args[*]} failed"; exit 1; }
 
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bots
-          path: ${{ runner.temp }}/bots
+          name: bots-${{ matrix.number }}
+          # Reports only, as for the clients: a program may also keep a world or what a server sent.
+          path: |
+            ${{ runner.temp }}/bots/**/*.log
+            ${{ runner.temp }}/bots/**/*.txt
+            ${{ runner.temp }}/bots/**/*.md
+            ${{ runner.temp }}/bots/**/*.json
+            ${{ runner.temp }}/bots/**/*.png
           retention-days: 14
 
   table:
@@ -416,7 +431,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: client-*
+          pattern: '{client-*,together}'
           path: ${{ runner.temp }}/runs
       - name: One line a version
         run: node tests/harness/bin/real-client-table.js "$RUNNER_TEMP/runs" | tee table.md >> "$GITHUB_STEP_SUMMARY"

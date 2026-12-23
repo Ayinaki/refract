@@ -3,9 +3,9 @@
 For the plugin's code see [ARCHITECTURE.md](ARCHITECTURE.md), for its tests [TESTING.md](TESTING.md), and for what GitHub runs [CI.md](CI.md). How a server owner installs and
 sets it is in [the guide](../../plugin/README.md).
 
-The SDK and the test server come from [Calcite at 1fe34cec](https://github.com/ellipog/calcite/commit/1fe34cecc82611364120aa51e3d54500521fa626),
-pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.15. The plugin asks for 1.14 in `plugin.toml` and uses nothing newer, so the first public build
-that can load it is still `nightly-2026-12-22`. An older Calcite can't.
+The SDK and the test server come from [Calcite at 326e10a2](https://github.com/ellipog/calcite/commit/326e10a2f9eb14104a5392b84776d567d4201525),
+pinned in `plugin/get-sdk.sh`. That SDK has plugin API 1.16, and the plugin asks for it in `plugin.toml` since it uses `connection_resend`, so the first public build that can load it is
+`nightly-2026-12-23`. An older Calcite can't.
 
 ## Build
 
@@ -18,6 +18,11 @@ CALCITE=/absolute/path/to/calcite bash plugin/build.sh
 
 The script fetches the pinned SDK, builds a safe-only plugin with interrupt polling,
 and packs `build/plugin/refract.calcite` for the local OS and CPU. No compiler is needed to install it.
+
+**For which processors.** Both x64 libraries are built with `--cpu x86-64-v2`, the level Calcite's own workflow builds plugins with, so one file runs on Calcite's
+ordinary builds and on its Legacy build for processors without AVX2. Calx's own default, x86-64-v3, ends the Legacy server with an illegal instruction as it starts.
+The lower level costs 0.1% of the translator's processor time on an EPYC 9V45 and 1.0% on an EPYC 7763, over 11 versions from 1.8.9 to 26.3, and the packs are ready as soon
+(run 51193835073). Calx's own hashes still use AVX2 where the processor has it. Calx takes no such level on ARM. [How to try it](TESTING.md#on-a-processor-without-avx2).
 
 A file for Linux x64, Linux ARM64 and Windows x64 is built by the workflow of [a release](#a-release). By hand: build the other libraries with the pinned compiler and
 SDK from the same source revision, name them `linux-x64.so`, `linux-arm64.so` or `windows-x64.dll`, and give their paths to `bash plugin/build.sh`.
@@ -59,13 +64,15 @@ Without that call a translator has the defaults.
 2. **The file, and everything that plays it**, is one run of GitHub's workflow, from one commit of `main` on which `ci` is green:
 
    ```sh
-   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-22 -f before=v0.2.0
+   gh workflow run release-file.yml -f ref=$(git rev-parse origin/main) -f calcite=nightly-2026-12-23 -f before=v0.2.0
    ```
 
-   It builds all three libraries, packs them with the public Calcite named there, and checks that the Linux ones run wherever Calcite's own nightly does. Then **that very file**
-   is played on that Calcite: dropped into a server nobody has set up, after a restart, after an update from the version before, on Linux, Linux ARM64 and Windows,
+   It builds all three libraries, packs them with the public Calcite named there, and checks that the Linux ones run wherever Calcite's own nightly does and that neither x64 one needs AVX2. Then **that very file**
+   is played on that Calcite: on Linux and Windows dropped into a server nobody has set up, after a restart, after an update from the version before,
    and in a whole session with each of the 52 versions, four at a time on four machines for each system. And Mojang's own client visits it with all 52. Beside that,
    the code of the 51 older games reads every value a server can send, as Refract of that commit passes it on, and every version logs in online.
+   **On Linux ARM64 only drag and drop is played**: the server nobody has set up, the restart, and the update once the version before has a library for it, which 0.2.0 hasn't. The 52 sessions and Mojang's own client
+   run on x64 only.
    The artifact `refract-release` has `refract.calcite`, `SHA256SUMS` and `BUILD.txt`. The run takes all 40 machines GitHub gives the account, so ask first when others work
    ([CI](CI.md#the-round-before-a-release)).
 3. **The pictures** of the 52 visits have to be looked at. [REAL_CLIENTS](REAL_CLIENTS.md#all-52-before-a-release) says what to look for.

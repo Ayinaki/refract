@@ -12,7 +12,7 @@ import { CASES } from './item-cases.js'
 import { FACTS, heldBack, HELD, itemName, kind, places, use } from './item-kinds.js'
 import { repoRoot } from './paths.js'
 import { load, parse } from '../../../tools/registries/lists.mjs'
-import { packetTable, parsePacket, protoFor, serializePacket, withoutPings } from './protocol.js'
+import { packetTable, parsePacket, protoFor, serializePacket, withoutPings, written } from './protocol.js'
 import { capture } from './semantic-prelude.js'
 import { clientStack, itemRegistry } from './survival/items.js'
 import { loadVersion } from './versions.js'
@@ -192,7 +192,7 @@ function open (stack) {
   const components = stack.components.map(({ type, data }) => {
     const key = type + data.toString('hex')
     if (!opened.has(key)) {
-      const number = codec(server, 'toServer').createPacketBuffer('SlotComponentType', type)
+      const number = written(codec(server, 'toServer'), 'SlotComponentType', type)
       const got = codec(server, 'toClient').parsePacketBuffer('SlotComponent', Buffer.concat([number, data]))
       if (got.metadata.size !== number.length + data.length) throw new Error(`${type} has bytes left over`)
       opened.set(key, got.data)
@@ -207,7 +207,7 @@ export function withLengths (version, stack) {
   return {
     ...stack,
     components: stack.components.map(({ type, data }) => {
-      const whole = codec(version, 'toClient').createPacketBuffer('SlotComponent', { type, data })
+      const whole = written(codec(version, 'toClient'), 'SlotComponent', { type, data })
       return { type, data: whole.subarray(readVarInt(whole).size) }
     })
   }
@@ -326,6 +326,9 @@ const NEAR = {
   boat: ['boat'], 'music disc': ['music disc']
 }
 
+/** A game without a spyglass zooms all the same, because Refract has it do so (`engine/spyglass.calx`). */
+const looksThrough = (item, protocol) => item === 'spyglass' && protocol < 755
+
 /**
  * Why `shown` isn't the same sort of thing as `item` to the player's own game: a list of `[class, detail]`.
  * `limit` is how many go in a slot if the stack says so itself.
@@ -339,7 +342,7 @@ export function differences (item, shown, protocol, limit) {
   const needs = heldBack(item, shown, protocol)
   if (needs) out.push(['held back', `needs ${needs}`])
   const [does, seems] = [use(item, protocol), use(shown, protocol)]
-  if (does !== seems) {
+  if (does !== seems && !looksThrough(item, protocol)) {
     if (HELD.has(seems) && !HELD.has(does)) out.push(['use', `${seems} for nothing (${does ?? 'no use'})`])
     else if (HELD.has(does) && !HELD.has(seems)) out.push(['use', `can't ${does}`])
     else out.push(['use', `${does ?? 'nothing'} as ${seems ?? 'nothing'}`])
@@ -445,7 +448,7 @@ export async function sweep (xlate, protocol, cases) {
   const packet = packetTable(server, 'play', 'toClient').byName.get('set_slot')
   const down = cases.map(({ item, count, components }) => {
     const stack = { itemCount: count, itemId: ids.get(item).id, addedComponentCount: components.length, removedComponentCount: 0, components, removeComponents: [] }
-    return [0, Buffer.concat([encodeVarInt(packet), Buffer.from([0, 0, 0, SLOT]), codec(server, 'toClient').createPacketBuffer('Slot', stack)])]
+    return [0, Buffer.concat([encodeVarInt(packet), Buffer.from([0, 0, 0, SLOT]), written(codec(server, 'toClient'), 'Slot', stack)])]
   })
   const before = joined(protocol)
   const rows = new Map()

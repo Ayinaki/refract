@@ -49,8 +49,32 @@ another one now.
 GitHub keeps nothing of it. On `main`, every night, and for a pull request that reaches the packs, `packs.yml` fetches the games, asks them for their
 facts, makes every pack from nothing and is red if anything comes out differently from what is in the repository.
 
+**Sounds** come from lists, so they take seconds:
+
+```sh
+node tools/textures/sounds.js            # how many recordings and MB each version gets, and how many of its sounds are right with them
+node tools/textures/sounds.js 1.16.5     # every sound it lacks too, with the recordings that come along and those that don't
+node tools/textures/sounds.js --write    # after a change to sounds.txt or for a new version; --check says whether it is up to date
+```
+
+The same lists say how loud and how high a game plays each recording, and Mojang has moved that from the server into them for clicks, anvils, saddles and others.
+`loudness.js` compares every game's list with the newest one's, for the sound the translator gives that game, and writes `engine/gen/loudness.calx`:
+
+```sh
+node tools/textures/loudness.js build/xlate            # for a new version, or after a change to what stands in for a sound; --check says whether it is up to date
+```
+
+Only where most of the recordings are the same: another recording is as loud as it is, and no list says how loud that is. The clicks of newer wood are an
+exception, since every older server said how loud those are.
+
+A recording is one file at Mojang's, listed by its SHA-1, so none has to be fetched to choose among them. `sounds.txt` says what
+a sound is worth, and how much of that a second and a third recording of it still are: steps come back all the time, and one
+recording over and over sounds wrong. The best for its size comes first, up to 5 MB for a player. What an older game has under another name
+isn't fetched, and a sound only the game itself plays, such as those of its own digging, is worth nothing here. `engine/gen/sounds.bin` has names, sizes and SHA-1s, no
+recording.
+
 **For a new Minecraft version:** change `VERSION` in `jar.js` and the folder in `data.js`, give the version that
-is now the second newest its line in `clients.js`, run `build.js`, and commit `made.json` with what it
+is now the second newest its line in `clients.js`, run `build.js` and `sounds.js --write`, and commit `made.json` with what they
 wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 
 | File | What it has |
@@ -69,10 +93,12 @@ wrote in `engine/gen`. A new kind of item model stops it with the item's name.
 | `report.js` | Writes [BLOCK_LOOKS](../../docs/BLOCK_LOOKS.md): what each version shows, and why not the rest |
 | `shown.js` | Reads back from `looks.bin` what a client gets in place of what |
 | `old.js` | What `carriers.js` does, for 1.8 to 1.12.2: whole lines of a file in place of states, and the six items these games can spare |
+| `sounds.js`, `sounds.txt` | Which newer sounds each version gets, and writes `engine/gen/sounds.bin` |
 | `verify.js` | Reads a finished pack as its game does |
 | `jar.js` | Fetches a client and finds files in it |
 | `places.js` | Where what is fetched and what is made lies |
 | `facts/all.mjs` | Asks every game what its blocks are to the player |
+| `facts/java.mjs` | How the programs in Java that ask them are compiled, once for all of them, and run |
 | `recipe.js` | Writes `engine/gen/textures.bin`, the recipe the plugin makes the packs by |
 | `pack.calx` | Makes the packs as the plugin does (`engine/textures`) |
 | `data.js`, `mappings.js` | Read the block states, the items and the engine's mappings |

@@ -25,7 +25,7 @@ const REASONS = [
   ['stack', /shulker_box$/, /_chest$/, 'No block of the time has a limit of one. The server doesn\'t let two of them stay together.'],
   ['*', /^shield$/, /_sword$/, '1.8 guards with a sword.'],
   ['use', /_spear$|^(trident|mace)$/, /_sword$/, 'A sword is the nearest weapon, and 1.8 guards with every one. The server hears of each hit, and when the button is let go.'],
-  ['use', /^(goat_horn|brush|spyglass)$|bundle$/, /./, 'The game repeats the use while the button is down, and the server hears when it is let go.'],
+  ['use', /^(goat_horn|brush)$|bundle$/, /./, 'The game repeats the use while the button is down, and the server hears when it is let go.'],
   ['stack', /^(powder_snow|sulfur_cube)_bucket$/, /^bucket$/, 'Every other bucket pours something out or is drunk.'],
   ['stack', /^goat_horn$/, /^bone$/, 'What has a limit of one then is a tool, is worn, or is ridden. The server doesn\'t let two of them stay together.'],
   ['stack', /^spyglass$/, /^compass$/, 'What has a limit of one then is a tool, is worn, or is ridden. The server doesn\'t let two of them stay together.'],
@@ -38,7 +38,7 @@ const REASONS = [
   ['language', /_smithing_template$/, /./, 'The game calls every template the same then. The English name says which one it is.'],
   ['language', /^smooth_(red_)?sandstone$|^(shulker_box|structure_block)$/, /./, 'Up to 1.12.2 a name on an item is plain text, which the game can\'t translate.'],
   ['wear', /^wolf_armor$/, /_horse_armor$/, 'No animal\'s armor wears out then, and what does is a tool or worn by the player.'],
-  ['made of', /./, /^(end_rod|sugar_cane)$/, 'The game breaks it with one click. It comes back until the server is through.'],
+  ['made of', /./, /^(end_rod|sugar_cane)$/, 'One click is enough to break it. It is gone when the server is through.'],
   ['made of', /./, /./, 'Dug at the server\'s speed.']
 ]
 

@@ -64,29 +64,122 @@ node tests/harness/bin/check.js
 ```
 
 checks what your branch and your uncommitted changes can have broken ([below](#what-a-change-reaches)), and nothing else: formatting, `calx check`, the Calx and Node tests, the sweeps, the tables and the pages. The
-nearest tests go first, and the first fault ends it and is printed. When all is well it prints one line. It is what you run before a push. `ci` still runs everything on both systems.
+nearest tests go first, and the first fault ends it and is printed. When all is well it prints one line, and one every half minute until then. It is what you run before a push. `ci` checks the same on both systems, and `main` everything.
+
+**When a change reaches more than 16 versions, the sweeps look at one of each kind here** (`KINDS` in `lib/reach.js`, twelve of them, and the newest), and the last line says how many are left and to whom. When something other than steps has changed, `ci` sweeps them all before anything is merged.
+When only steps have, `ci` takes the same few and `main` sweeps the rest minutes after the merge ([why](CI.md#only-what-a-change-reaches)). With `--every-version` you see them before. All of them for every change took most of the time of a machine that ten threads share. The tests of the engine run for every version as ever.
 
 | Option | What |
 |---|---|
 | `--list` | What it would run |
 | `--files a,b` | As if only these had changed |
-| `--every-version` | The sweeps over all versions the change reaches. Without it they look at one version of each kind of client, 13 at most, and the last line says so |
 | `--keep-going` | The rest too, after a fault |
+| `--seconds 40` | Begins nothing more after so long: the nearest tests and some of the sweeps, for when the machine is full. The last line says how many are left to `ci`, which runs them before anything is merged |
 | `--again` | Also what has passed before |
+| `--every-version` | The sweeps of every version, where the change reaches more than 16 |
+| `--games <folder>` | The code of the games in it reads [every value a server can send](#what-the-games-themselves-read) too, for the versions that are swept. `REFRACT_GAMES` says the same. `ci` doesn't run this for a pull request, only the nightly does. It needs Java 25 |
 | `--all` | Everything `ci` runs, on this system |
 
 **It does nothing twice.** What passed is remembered by the sum of every file the check hangs on, the compiler and its options, and all worktrees of a machine share that. So a check another worktree has run on the same
 contents is done, and after an edit only what hangs on that edit runs again. They share what Calx compiled as well: `--no-line` leaves the folder's path out of the C, which makes it the same in every worktree, and `CALX_CACHE_MB` keeps
-more than the 64 programs Calx keeps by itself. A test that fails is run once more without `--no-line`, for the whole trace.
+more than the 64 programs Calx keeps by itself.
+
+**The engine's tests are one program there** (`lib/test-program.js`). `calx test` takes one file, and builds the whole engine around it. A change in `wire.calx` reaches 270 such files, and started the compiler as many times. So a copy of the engine is written to `build/check/tests` in which a test is a function other modules may call, with one more module that calls them all. That is compiled once, with `-O1`, as five files took most of the time and take a third of it that
+way. What Calx checks of a program's memory stays in. The tests of a file run one after another in one process, but for those five. The nearest three files go first and don't wait for a turn in the queue, and all others follow. **What fails there is a fault**: it says which test, where and why, and which `calx test` shows the calls that led there. Only a
+test that couldn't even start, as happens on a machine without memory, is run once more by itself. `main` and `--all` run every file by itself, and [a pull request](CI.md#the-engines-tests-as-one-program) does as this does, but there what fails is confirmed by itself.
+When the copy doesn't compile, all of them run one by one.
+
+**A Node test that opens a file `reach.js` doesn't know it for is red here too**, as in [`ci`](#what-a-change-reaches), with what to do about it. The check compares what the test opened with what its result is shared by.
+
+**A check that hangs is ended.** One that says nothing for ten minutes counts as failed, and a file of Node tests ends three seconds after its last test, also when one that failed has left a connection open (`lib/ends.js`, here and in `ci`). Until 23 December such a file never ended, and one check stood still for 85 minutes.
+
+**A Node test that fails runs once more.** A few count on an answer within a second, which a full machine doesn't always give. When it passes the second time, the check goes on and prints what it said the first time, so that somebody mends it. `ci` runs each once.
+
+**A sweep whose answers are the same doesn't run again** (`lib/calls.js`, `lib/again.js`). A sweep reads files and what `tools/xlate` puts out, and nothing else, and most of its time goes into reading that. So when one passes, what it asked the
+translator is written down with the sum of each answer and of each file it opened. After a change in the engine the new translator is asked the same first. When every answer is the same byte for byte, and the files are too, the sweep would say what it
+said, and it has passed. When one differs, it runs. Every version is by itself, so only those that get something else take long.
+
+**Import `minecraft-data` only for what you use of it.** `minecraftData(version)` reads all it has of a version, up to 5 MB, and until 23 December every program of the harness read 80 MB of 24 versions as it began, to put a few packets right. `loadVersion` in `lib/versions.js` reads the one file with the packets, already put right.
+
+**Build the translator with `CALX_LTO=0`** when you do it by hand, as `check.js` does: `CALX_LTO=0 calx build --release --fuel tools/xlate/xlate.calx -o build/xlate`. By itself a release build optimizes the program as a whole when it links, which took 57 seconds
+of processors after a change in `wire.calx` and 11 after one in a step, and this takes 3 and 2 (23 December). It gives the same answers and the same count of loop turns, and is a tenth slower. Leave it out when you measure time.
 
 It uses the compiler `ci` uses. When the machine's own `calx` is another release, it fetches that one into the shared folder and leaves the machine's alone. The folder is `refract-dev` in `%LOCALAPPDATA%` or `~/.cache`, or
-`REFRACT_SHARED`: up to 4 GB of programs and as much of compiled files (`CALX_CACHE_MB`), a compiler, and what has passed. All of it can be deleted at any time.
+`REFRACT_SHARED`: up to 4 GB of programs and as much of compiled files (`CALX_CACHE_MB`), 2 GB of each for the one program with all tests, a compiler, a Calcite, the last thirty plugins, and what has passed. That is 14 GB after a night of ten threads. What nobody has used for two weeks goes by itself, and all of it can be deleted at any time.
+
+**What stays on the disk: nothing but that folder.** Every command that starts a server, a game or a compiler has a temporary folder of its own (`ownTemp` in `lib/own-temp.js`, `refract-run-<process>-…`), which all it starts use too, and which goes when it ends. When it is cut off, the next command removes that
+folder once an hour has passed. So copy what you want to keep out of a server's folder, or give the command a folder outside it. A program that writes more than 256 MB is ended and its log says so, and a trace stops there. On 23 December one that never ended wrote 54 GB in three minutes, by a script that had no limit.
+**A script of your own needs the same three things**: a time after which it ends what it started, a limit for what that writes to a file, and a `finally` that removes both.
 
 It runs as many at a time as there are processors and memory for, at low priority. On a machine with a queue for long jobs (`REFRACT_QUEUE`, or `cache/orchestrator/heavy.sh` in the reference folder) it takes its turn there by itself when there is much to do, so don't start
 it through the queue.
 
-**How long it takes** (22 December, on a machine with 16 threads that others used too): a fault in the step you work on is found after 1 to 3 seconds; everything a change in `s107_108` reaches, 55 checks with all sweeps, takes 38 seconds after an edit and
-1 second when nothing has changed.
+**How long it takes** (22 December, on a machine with 16 threads that others used too): a fault in the step you work on is found after 1 to 3 seconds. Everything a change in `s107_108` reaches, 67 checks with all sweeps, takes 31 seconds after an edit that
+changes no answer, and 1 second when nothing has changed. One wrong sound number there, which no test looks at, was found by `sounds.js` after 35 seconds.
+Everything a harmless change in `wire.calx` reaches, 1,493 tests and all sweeps, took 40 to 55 seconds on 23 December, and one wrong item number that two files of tests notice, neither of them near it, was found after 15. The first round after Calx or most of the engine has changed takes minutes longer, as all is compiled anew.
+
+### One test, again and again
+
+While you write a test or mend what it found, ask the one program by hand instead of `calx test`:
+
+```sh
+node tests/harness/bin/engine-tests.js engine/steps/looks_test.calx a_mob_that   # a file, and a piece of a test's name
+node tests/harness/bin/engine-tests.js engine/wire.calx engine/picks_test.calx   # whole files
+node tests/harness/bin/engine-tests.js                                           # all of them
+```
+
+After an edit it compiles only what the edit changed, so an answer about `looks_test.calx` came after 2 to 4 seconds on 23 December, where `calx test` took 30 to 145 on the same full machine, and all 1,587 tests after 24. Right after a merge of `main` they took 78. It says which test failed, where and why. For the calls that led there, run
+`calx test <file> <name>`. For the files of `tools/` and `plugin/` there is only `calx test`. It needs no turn in the queue.
+
+When it says "Calx left something out", nothing is wrong with what you wrote. After an edit Calx compiles only what has changed, and once in a while the program it makes that way lacks a function another part calls (`undefined symbol`, seen with `making.calx` on 23 December). The command, and `check.js` too, then makes the program once more from all of the source (`CALX_NO_INCR=1`), and only that answer counts.
+
+## A round of bots
+
+```sh
+node tests/harness/bin/bots.js --clients 47,340 --stages dig,use          # short, so it is played here
+node tests/harness/bin/bots.js --clients eras --latency 100               # long, so it goes to GitHub with the pushed branch
+node tests/harness/bin/bots.js refract-e2e.js --clients reached           # another program of tests/harness/bin
+node tests/harness/bin/bots.js --run 51184347770                          # what came of a run
+```
+
+plays a round, [survival](#survival-gameplay) unless you name another program, and says in a few lines what came of it: each fault once, with the versions that have it, and one line in the end. Options it doesn't know are the program's.
+
+- **Several servers at a time.** Every stage starts clean, so the stages of a version are shared out over servers of about two minutes each (`lib/survival/parts.js`), and a round takes as long as its machines need, not as long as its stages do one after another.
+- **Here** a round is played when all servers together need twenty minutes at most, which is four or five in all. It builds the plugin from the worktree, once for the same sources, on the Calcite `plugin/get-sdk.sh` names, which it builds once as well, or on
+  `REFRACT_CALCITE`. Where the machine has a queue, each server takes its own turn. `--here` plays any round here.
+  This plugin is linked without ThinLTO, so it is there sooner after an edit and a tenth slower in the game than the one that is released. GitHub's machines play the one that is released. When you build one by hand to try something, do the same: `CALX_LTO=0 bash plugin/build.sh`.
+- **On GitHub** it starts `real-client.yml` for the branch, so what counts is what is pushed, and it stops when something isn't. `--machines` is how many at most, 12 unless you say otherwise, of the 40 that everybody shares. `--no-wait` leaves at once
+  and prints the command that fetches the answer. `--github` sends a short round there too.
+- **A stage that fails is played once more**, with the trace. It counts as failed either way, and the answer says when it passed the second time: a rare fault, or a machine with too much to do. Play that stage alone before you believe either.
+
+Twelve versions with all stages, 869 in all, take 4.3 hours one after another and took 6.7 minutes on twelve machines, building included (run 51184347770, 22 December).
+
+## Waiting for GitHub
+
+```sh
+node tests/harness/bin/wait.js            # the checks of this branch's newest commit
+node tests/harness/bin/wait.js 385        # those of a pull request
+node tests/harness/bin/wait.js 51181749832    # a run
+node tests/harness/bin/wait.js 385 391 51181749832    # several side by side
+node tests/harness/bin/wait.js --now 385 391    # how they stand, and why one is red, without waiting
+```
+
+ends at the first red job (of each, when there are several) and prints the end of the step that failed, without what passed, or one line when all is well. Its exit status is 1 or 0. It says at once when there is nothing to wait for: the branch isn't pushed, or it conflicts with `main`, and then
+GitHub runs no checks and doesn't say so. A green pull request that conflicts by the end stays open whatever it was told, so that is an error too, and one that isn't told to merge is named. Run it in the background and do something else. `--all` goes on to the end. Asking again for what hasn't changed doesn't count against GitHub's hourly limit, which all threads share, so use this and no loop of your own.
+
+## Merging main
+
+```sh
+node tests/harness/bin/merge-main.js && node tests/harness/bin/check.js
+```
+
+merges `origin/main` into your branch and makes again what programs make: the mapping tables, the packs, the pages in `docs/`. Don't take one side of those by hand and don't look up who makes them, as `lib/made.js` has that, with the order.
+
+- **A made file is made again only where both sides changed what it is made from**, by the ties of the next section. Otherwise the one there is right already. The pages that are measured with the translator (`ENTITIES.md`, `SOUNDS.md`, `ITEMS.md`) are made again when git can't merge them, and `check.js` says when one is out of date.
+- **Of two additions in the same place both are kept**, those of `main` first: facts in `docs/what-differs.json` in the order of their versions, rows of a table, names in one long line of code. It prints each one, so have a look. Two that are alike are left to you, as one may be an earlier state of the other, and so is everything else in code.
+- **What is left it names.** Mend that, run it again, and it goes on from there. `git merge --abort` takes all of it back at any time.
+
+Of the last 200 merges before 23 December 105 had conflicts, most often in made files. Seven of those were done again with this. Six came out as they were committed, in 7 to 37 seconds. In the seventh two facts stood in another order, and one spot in the code was left to a person. A file that a new program makes goes into `lib/made.js`; a test finds one that says "GENERATED by" and isn't there.
 
 ## What a change reaches
 
@@ -109,7 +202,7 @@ node tests/harness/bin/reach.js --print tests                         # one fiel
 | `plugin`, `docs` | Whether the native plugin changes, and whether `compatibility.js --check` has to run |
 | `versions` | The versions of Mojang's client that can notice |
 
-It follows the imports and embeds of Calx, the imports of Node and the files a program names in its text (`lib/reach.js`). A folder that is read by a pattern is in its table `READS`. A step reaches the versions at or below it,
+It follows the imports and embeds of Calx, the imports of Node and the files a program names in its text (`lib/reach.js`). A name without a folder is the file beside the program, or any that is called so when there is none there, and a link in a page the program writes counts for nothing. A folder that is read by a pattern is in its table `READS`. A step reaches the versions at or below it,
 the tests that import it, and those that build the whole chain: 34 of 311 files with tests for `s107_108/entry.calx`, 249 for `engine/wire.calx`. **What it can't judge reaches everything**: a new kind of file, a deleted one, an
 import it can't follow, and whatever decides how the checks run (workflows, `package.json`, `calx.toml`, itself).
 
@@ -120,8 +213,8 @@ What a Calx test reads at run time isn't written down. Only two do, and `READS` 
 
 Many tasks run tests on one machine at once, so each gets its own ports. A task name (any
 string, such as `steps/s047-107`) or a slot number picks a slot; a slot is 10 consecutive
-ports, from 30000 up to 48999. That stays below 49152, where Windows and most Linux systems hand
-out ephemeral ports, and never touches 25565.
+ports, from 30000 up to 48999. That stays below 49152, where Windows starts to hand
+out ephemeral ports, and never touches 25565. Linux hands them out from 32768 on, so where many servers run there, pass a slot below 270, as the workflows do.
 
 | Port | Role |
 |---|---|
@@ -283,7 +376,7 @@ node bin/backend.js --task tests-harness --forwarding --seconds 60
 ```
 
 Starts Calcite 26.4.1 from `$REF/calcite-server/calcite` in a fresh folder under the system's
-temp folder, and prints one JSON line when it's ready:
+temp folder, which is gone when it ends, and prints one JSON line when it's ready:
 `{"ready":true,"host":"127.0.0.1","port":42990,"dir":"...","secret":"..."}`.
 
 | Setting | Value |
@@ -388,7 +481,7 @@ translation error, a plugin time-budget fault, an incomplete bot session or a mi
 clean leave fails the run. Use the separate schema validator to check packet layouts.
 
 `--at-once 4` plays four versions at the same time, each in a process and on a server of its own, on the port slots from
-the given one on. That is for GitHub's machines, where 13 versions take under three minutes instead of eight. Most of a session is waiting: 20 seconds of it
+the given one on. `--part 1/2` plays the first of two shares of the versions, for two machines. That is for GitHub's machines, where 13 versions take under three minutes instead of eight. Most of a session is waiting: 20 seconds of it
 for a keep-alive. On your own machine leave it at one while others work there.
 
 These bots say no when Refract offers them its pack, so the newer blocks stay the stand-ins the stages know. An offer has to be answered: whoever joins while the packs are made waits
@@ -480,7 +573,63 @@ Velocity logged that the server answered counts then.
 `--clients` and `--stages` choose the versions and what they do once in. `--online-mode` sets `online-mode=true` on
 the server, which Calcite ignores behind Velocity. It needs a Calcite with
 [#1436](https://github.com/ellipog/calcite/pull/1436): before it, the server closes every older client's
-connection without a word. The bots have no accounts, so this says nothing about a Velocity in online mode.
+connection without a word.
+
+**A visit through a Velocity in online mode, with two servers behind it:**
+
+```sh
+node bin/velocity-play.js --task <name>                  # every version from 1.13 on, about 90 seconds
+node bin/velocity-play.js --task <name> --signed         # signed chat, on servers that kept online-mode=true
+node bin/velocity-play.js --task <name> --no-pack-url    # without plugin-resource-pack-url
+node bin/velocity-play.js --task <name> --own-pack       # both servers have a resource pack that everybody must take
+```
+
+A login service of ours stands in for Mojang's, and Velocity asks it (`-Dmojang.sessionserver`). Each player logs in, takes Refract's pack from the server's own address, gets an item whose look is in
+the pack, walks and says something. Then `/server second`, where all of it has to work again and nothing may come along, and back, where their things have to be. Both servers must have the UUID of the account
+and the address Velocity forwards, and the player the account's skin. A player the service doesn't know is refused by Velocity, and no server hears of them. The bots for 26.2 and newer
+can't log in online, so they come through a second Velocity in offline mode.
+
+*Verified end to end* on 23 December 2026 with Velocity 4.4.1 and Calcite 1fe34cec: all 41 versions from 1.13 to 26.4.1. With `--signed` the 37 from 1.13 to 26.1.2: 1.19.3 and newer sign and are heard on both servers,
+older ones are told why nobody hears them. With `--own-pack` all 41, and one on 1.16.5 who says no to the pack is sent away.
+
+Mojang's own client goes between two such servers too ([REAL_CLIENTS](REAL_CLIENTS.md#between-two-servers-behind-velocity)). *Verified end to end* on 23 December 2026 on 20 versions from 1.13.2 to 26.4.1
+(runs 51199897553, 51202304243 and 51204687047): newer blocks and items had their own look on both servers, before and after each change, and nobody was asked about the pack twice. 1.20.2 loads it again at every
+change, without a question. No real account has been behind a Velocity.
+
+**One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
+server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.
+
+## Through a restart
+
+```sh
+node tests/harness/bin/bots.js restart.js --github                     # every version at once, two restarts
+node tests/harness/bin/bots.js restart.js --velocity --github          # the same behind a Velocity, from 1.13 on
+node tests/harness/bin/bots.js restart.js --own-pack --github          # on a server that has a resource pack of its own, also with --velocity
+node bin/restart.js --task <name> --times 0                            # on Windows: the check alone, without a restart
+```
+
+Everyone stands on one server, each with diamonds in their hand, a number of their own, and a pig beside them. Then
+somebody types `restart`, and the server goes on in a new process, which knows nothing of what Refract knew. Each player must
+be on still, stand where the server has them, on grass, hold their diamonds, and see the pig, their neighbour, and in the
+tab list every name once and no other. They walk, say something, and a block changes before them. Then it all happens
+once more. The one on 26.4.1 goes through it without a new login. Nobody may be offered a resource pack that their game has, and 1.20.2 must be
+([why](ARCHITECTURE.md#the-plugin)). `calx test engine/kept_packs.calx` and `calx test engine/steps/looks_test.calx` have the same without a server, with
+packs that change, are refused or are taken away as well.
+
+It takes a Calcite that hands translated players on ([limits](CALCITE_LIMITS.md#what-the-host-controls)). With any other, everybody on an
+older version is told to join again, and the check fails.
+
+*Verified end to end* on 23 December 2026 on Linux (run 51236368304), with Calcite as [#1603](https://github.com/ellipog/calcite/pull/1603) has it: all 52 versions from 1.8 to
+26.4.1 stayed through both restarts, and only 1.20.2 was offered a pack again. The new process had their connections 0.7 seconds after the command, and the last of
+them was in the game again after 1.8.
+
+Behind a Velocity all 41 stayed (run 51236396259). In the run before (51212569396) the one on 1.13.2 was thrown out after the first restart, for a call of 21.9 ms:
+the list of recipes, which went out as soon as the game said that it had the pack. That list goes a few steps at a time now, and the dearest call of that moment has 0.5 million
+loop turns instead of 1.7 ([the slowest call](#the-slowest-call)).
+
+With `--own-pack` somebody of each version comes first, so that Refract makes one pack out of the server's own and its own for those after them. Nobody who has that
+may be offered the server's alone. *Verified end to end* on 23 December 2026 (run 51242438734): all 52 stayed through both restarts, and so did all 41 from 1.13 on
+behind a Velocity. Only 1.20.2 was offered a pack again.
 
 ## Proving the harness
 
@@ -559,8 +708,8 @@ ordinary block after a dig that was broken off, ended by a change of world, or b
 
 ### Clicks on mobs
 
-`calx test engine/mob_clicks_test.calx` sends a click on a mob with a stand-in in the hand through the real steps, from 1.8 to 1.21.4, and looks
-for the stack, the sheep's color and the pig's saddle that have to come after it. What a player sees is in
+`calx test engine/mob_clicks_test.calx` sends a click on a mob with a stand-in in the hand, and on a mob shown as another, through the real steps, from
+1.8 to 1.21.4, and looks for the stack, the sheep's color and the pig's saddle that have to come after it. What a player sees is in
 `tests/harness/scenes/mobs.json`, for [Mojang's own client](REAL_CLIENTS.md): thirteen such clicks, each with a picture. Only the client itself shows
 why the engine does this, since no bot changes a mob by itself. Seen before and after:
 
@@ -570,8 +719,23 @@ why the engine does this, since no bot changes a mob by itself. Seen before and 
 | 1.15.2 | 50976351040 | 50978713394 | The same, but for the horn and the mooshroom, and took the ingot for the golem |
 | 1.16.5 | 50976351040 | 50978713394 | Took the item it fed, or the ingot for the golem, and made milk and stew |
 
+Newer mobs are in `tests/harness/scenes/husbandry.json`: twenty clicks on ones that an older game shows as another. Without this (run 51197815160) wheat
+went into a strider and a camel, cod into an armadillo and bones into a fox, a strider gave milk, and an orange dye colored a goat. With it (run 51199490102) all of that is gone on 1.8.9, 1.12.2, 1.15.2, 1.18.2 and 1.20.4, but for the
+hearts over the strider on 1.8.9.
+The same scene shows what a mob does that comes before its chunk. In runs 51199490102 and 51200592690 the armadillo wasn't there on 1.12.2, and the click went to the ground. The server had sent it before its chunk,
+and the client had six mobs in its queue that were gone by then. With `engine/early.calx` (runs 51204926972 and 51204932244) seven mobs wait for their chunk in each game, the armadillo
+is there on 1.12.2, and all twenty clicks are right on 1.12.2 and 1.13.2. `calx test engine/early_test.calx` tests who waits and for how long.
+
 The name and the stew stayed even so, because nothing sent afterwards takes them back. Since a trial key is shown as leather and a shelf mushroom
 as rabbit hide, both are gone too, with the packs and without (runs 50981907506 and 50982712896).
+
+### Looking through a spyglass
+
+`calx test engine/steps/spyglass_test.calx` has every version up to 1.16.5 look through one in either hand, while others use theirs, while the player flies and while the
+server changes the player's speed, and looks at the walking speed the client gets. `holding` does it with bots.
+`tests/harness/scenes/spyglass.json` shows what comes of it in [Mojang's own client](REAL_CLIENTS.md): a wall 24 blocks away before, through the spyglass, after it is let go,
+with another item in the hand, and twice more in flight. In run 51213634754 the wall fills the view of 1.8.9, 1.12.2, 1.14.4 and 1.16.5 for as long as the
+button is down, and at no other time.
 
 ### Clicks on a slow connection
 
@@ -674,8 +838,10 @@ npm run survival -- --task <name> --clients 1.8.9,26.1 --stages dig,drop
 npm run survival -- --task <name> --jobs 4 --out survival.json  # every client the harness can drive
 ```
 
+[`bots.js`](#a-round-of-bots) builds the plugin, plays a round of it here or on GitHub, and sums it up. Use that unless you want the program itself.
+
 Each client gets its own server with the plugin installed as in "Direct plugin sessions".
-`--jobs` runs several at once on neighbouring port slots. Mineflayer plays 47 to 775, and the scripted
+`--jobs` runs several servers at once on neighbouring port slots, each with a process of its own, and shares the stages of a version out over them. `--part 2/6` plays one of six machines' share. Mineflayer plays 47 to 775, and the scripted
 client of [modern-gameplay.md](../../tests/harness/modern-gameplay.md) plays 776 to 779. This suite is not
 part of CI: it needs a Calcite executable and takes about two minutes per client, and six
 with the thirteen stages from `storage` on.
@@ -686,18 +852,23 @@ with the thirteen stages from `storage` on.
 |---|---|
 | `dig` | Every block breaks after the time the client itself needs, is gone on the server within 1.2 s and stays gone on the client for a second. Birch and oak logs and planks by hand and every other wood with an iron axe; leaves of every kind, soil, glass, wool and plants by hand; stone and ores with an iron pickaxe. |
 | `new-blocks` | Nineteen blocks the client may be shown another for, such as a lantern and an amethyst cluster, are dug as long as the client thinks it takes, which can be one click. Each is gone on both sides within four seconds. So are three in a row, and a lantern the player clicks in passing. |
+| `one-click` | The player clicks once on seven small blocks, such as a lantern by hand and with a pickaxe, amethyst, a rod, a candle and bamboo, and stands still. Each is gone on both sides when the server's own time for it is up, no more than 0.6 s later. One the client breaks at that click and the server needs over 1.5 s for is in sight again within 0.6 s. Then three lanterns with a pickaxe, three turtle eggs and three candles, a quarter of a second apart: all go, and none the client has broken is in sight again. Last the button is held at a copper chest, with a golden axe and so much haste that a chest breaks at one click: the client may break it three times at most, and digs at its own speed afterwards. Mojang's own client plays `tests/harness/scenes/one-click.json`, and `button-held.json` for that chest. |
 | `block-looks` | Only with `--packs`, and on versions whose pack has blocks. Every state that has its own look, and every real one that lends its own, reaches the client in a chunk as the pack expects. One block for each kind of borrowed state is placed by the player, shows its look, and is gone on both sides within four seconds of the dig the client thinks it takes. Up to 1.18.2 a block the client changed by itself, beside one it placed, is put right. |
+| `block-displays` | Only with `--packs`, on 1.14 and newer. One block of each kind that is shown by displays: as many displays as can be seen from the front, from above and from behind, none once it is dug, none from 100 blocks away, and all again after the way back and after a visit to the Nether. A floor of 2,304 such blocks gets at most 1,024 displays or 512 armor stands, and at least nine tenths of them. |
 | `stand` | The player walks over fifteen blocks in the floor and into twenty-one in the way, each one a kind the client may have another shape for, with that client's own boxes, and climbs a ladder. The server never puts them back. |
-| `walk-through` | The player walks, runs and jumps through what an older game has nothing small and solid for: a lantern, candles, amethyst, a rod, bamboo and a sign on a wall, alone, hanging, in a row and in a narrow passage. The server never puts them back, and has them where the client does afterwards. 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.18.2, 1.19.4, 1.20.1 and 1.21.11 pass it and `stand` (run 51186063751), and six of them with 100 ms there and back (51186069182). The bot for 26.1 and newer knows no walls and skips both. Mojang's own 1.8.9, 1.12.2, 1.14.4 and 1.16.5 play `tests/harness/scenes/small-blocks.json`. |
+| `walk-through` | The player walks, runs and jumps through what an older game has nothing small and solid for: a lantern, candles, amethyst, a rod, bamboo and a sign on a wall, alone, hanging, in a row, in a narrow passage and under a low ceiling. The server doesn't put them back, but for once under the ceiling, and has them where the client does afterwards. 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.18.2, 1.19.4, 1.20.1 and 1.21.11 pass it and `stand` (run 51186063751), and six of them with 100 ms there and back (51186069182). The bot for 26.1 and newer knows no walls and skips both. Mojang's own 1.8.9, 1.12.2, 1.14.4 and 1.16.5 play `tests/harness/scenes/small-blocks.json`. |
+| `steer-through` | The same on what the player steers, from 1.9 on: a horse, a camel and a pig go over a lantern, candles and amethyst and around what hangs or stands higher, and a boat goes around a lantern over the water. The server doesn't put them back, but for once where there is no room on top of the block, and has them where the client does afterwards. A game that has the block itself is left out, because the bot rides through everything. |
 | `refused` | A dig outside the world border leaves the block where it was on both sides. |
 | `pickup` | The drop reaches the client as the item the server dropped. The bot walks to it, the pickup animation names the bot, and the stack lands in the server's slot with the right count. A second log joins the first. |
 | `drop` | One item and the whole stack with the drop key, the cursor's stack and one of it with a click outside the window, and a stack from outside the hotbar. The server loses exactly that many and the client sees them on the ground. |
 | `names` | Fifteen items that shared an ID before 1.13 are the right variant. Custom names, lore and damage arrive in the form that version reads, in the server's colors and styles. A stand-in's name has the color of the real item's rarity. The same item given twice is one stack. |
 | `place` | Six blocks are placed, stay for a second, and cost one item each. |
-| `fire` | Fire goes out on both sides, by the click that version makes: up to 1.15.2 on the top face of the block below, from 1.16 on the fire itself. |
+| `fire` | Fire and soul fire go out on both sides, by the click that version makes: up to 1.15.2 on the top face of the block below, from 1.16 on the fire itself. |
 | `teleport` | A walking player is teleported six times and stays there. The server refuses none of the moves the client sent before it heard of the teleport. |
+| `teleport-kinds` | Moved by a distance, three times at once, to where the player already stands, off a minecart and right after a respawn, on foot at the time where that can be. The server refuses no move, both sides have the player in the same place, and the next two blocks on foot arrive. |
 | `newer-texts` | Texts with what came after 1.20.4 in them arrive and leave the player in the game: hovers with a spear and a mace, buttons for a dialog and a plugin, a picture, a head and a key, in chat, in a title, on a sign, as a name and in a dialog. So do four deaths, by a bogged, a parched, a breeze and a creaking, after which the player respawns. |
 | `text` | An advancement and seven deaths, alone, by a mob and on the run from one, show no translation key the client's own language file lacks, and no key as plain text. |
+| `question` | Up to 1.21.5 a dialog with a text to write, a choice and two buttons is asked in the chat. The bot writes, picks and clicks as a player would, the server hears both in the command the button runs, and words of an older question do nothing. |
 | `commands` | The player, an operator by then, types about 95 commands: what one does on an ordinary evening, scoreboards, teams, boss bars, data and ticks, and a mistake in each. Every one is answered, and no answer shows a key as in `text`. |
 | `kick` | A second player is kicked, banned while playing and refused at login, and each time told why, without a key as in `text`. |
 | `substitute` | An item the client does not have looks the same in a slot, on the ground and after a pickup, merges, and can be placed. |
@@ -713,7 +884,10 @@ with the thirteen stages from `storage` on.
 | `shield` | A shield in the main hand, and one in the off hand, stops a blow from the front while the button is down and none afterwards. A second player sees it raised. An axe knocks it aside for five seconds, and the client is told. On 1.8 the button of the sword does it. |
 | `missiles` | An arrow from a drawn bow, one picked up again, a snowball, an egg, an ender pearl, a bottle of experience, a wind charge, a splash and a lingering potion fly for the client and a second player, do what they should and leave the hand. A fishing line hangs on the player, takes hold of a cow and pulls it. |
 | `effects` | Every lasting effect, one at a time, shows under its own name with its strength and time and goes when it is cleared. An effect the client lacks doesn't become one that changes how it moves, sees or digs; Darkness as Blindness is meant. An effect without an end doesn't run out. |
-| `mob-looks` | Thirteen boats and rafts have their own wood, and one of a wood the client lacks has the wood its boat item gets. 1.8 has only the oak boat. Each points the way it does on the server. On 1.20.6 and 1.21.1 a young dolphin, squid and glow squid and a small and a large salmon have their size, and the young ones grow up. |
+| `mob-looks` | Thirteen boats and rafts have their own wood, and one of a wood the client lacks has the wood its boat item gets. 1.8 has only the oak boat. Each points the way it does on the server. On 1.20.6 and 1.21.1 a young dolphin, squid and glow squid and a small and a large salmon have their size, and the young ones grow up. What stands in for a copper golem (1.20.5 to 1.21.8), a shulker (1.8), a resting fox (up to 1.13.2) and a frog of each kind (up to 1.18.2) has its size, seat or colour. |
+| `mannequin` | A mannequin with a name, a skin, a sword and a helmet is a player for a client before 1.21.9: with the skin, both things and the name, and a new name when it gets one. It crouches when it is told to. It is hit and loses health. It isn't in the list of players: from 1.19.3 on never, and before that not once the player has looked at it for some seconds. Nothing is left of it when it is gone, and one without a name shows none. What it looks like is in `tests/harness/scenes/mannequins.json`, for [Mojang's own client](REAL_CLIENTS.md). |
+| `hidden` | Only when asked for, as it needs the test plugin `shown` on the server: `bash tests/harness/plugins/build.sh shown`, then `--stages hidden --beside build/plugin/shown.calcite`. The plugin leaves another player out of the player's list. They are gone from it, stay in the world, and are seen again after they were far away. Before 1.19.3 that takes an entry in the list for a moment, and the player's own never goes. |
+| `lines` | Only when asked for, with the same plugin. It adds two lines to the player's list, each with a place, and then moves the first below the second. The client's own rules put them in that order, above all players. |
 | `floating-text` | A text display of two lines reaches 1.19.4 and newer as itself. An older client has an invisible stand for each line, with the line as a name that always shows, at the height 1.19.4 draws it. Other text, text that is too wide, a move, a transformation, a ride and the end of it follow. |
 | `displays` | Before 1.19.4 a block display is a stand that wears the block, with the middle where the display has it, also at half the size, moved and turned, and one display carries another. An item display is a dropped item that hovers there. From 1.19.4 on the client has them itself. |
 | `click-areas` | An `interaction` takes both mouse buttons wherever the player aims at it: one block, around a barrier (which would take the click if nothing stood out from it), three by three, as big as a player, and the upper one of two flat buttons. Nothing of it is beside it or above it. An ender pearl in the hand stays there. On a display it goes along, and who sits on it is as high as for the server. Before 1.19.4 the bot aims as that game does, at the entities it has. |
@@ -723,10 +897,16 @@ with the thirteen stages from `storage` on.
 | `riders` | A chicken on a pig and a cow in a boat sit where they should as they come into view, and again when they have been away. |
 | `vitals` | Health, max health, extra hearts, food, experience, air, armor points and speed are the same on both sides when the player is hurt, fed, given levels, dressed or put under water. |
 | `worlds` | Through a Nether portal, an End portal, the credits and a death. After each the client has the place, the bars, the attributes, the effects, the game mode and the items the server has, stands on loaded ground, and the server follows it again. |
+| `modes` | Survival, creative, adventure and spectator: the client knows the mode and what it may do, flies where the server lets it, goes through walls as a spectator, and walks on the ground in survival afterwards. |
+| `elytra` | From 1.9 on: the server hears that the player glides, lets them without taking a move back, tells the client so, has a rocket used on the way, and hears them land. |
+| `bed` | A click on a bed at night lays the player down for both sides. They get up by the button and in the morning, stand where the server has them, and walk on from there. |
+| `other-player` | A second player with a sword and a helmet walks, goes far away, dies, goes to the Nether, is a spectator, is invisible, rides a pig and sleeps in a bed, and is back each time. The client has them once, within 0.2 blocks of where the server does, with both things, sitting, lying or invisible while they are and not after, and not at all while they are away. The same after the client's own player was in the Nether and after they died. |
+| `own-worlds` | On a server of its own, with two data packs of ours (`lib/data-pack.js`). One has something newer than every older game in each place where an entry can name something, and the player gets in all the same. The other has four worlds: one like the Overworld, one 1,024 blocks high from y -256, one with a roof and without light, and one with the End's sky. In each the player stands where the server has them, on grass, digs a block, places one and walks, and the server follows without a word. Seven items with something of the pack's own, such as a horn with its melody, are moved in creative mode and come back to the server as they were. |
 | `scoreboard` | Objectives and teams whose names share their first 16 characters, and score owners that share 40, arrive short enough for a client up to 1.17.1 to read, stay apart, and match between the scores and the teams. A title and a team's prefix keep their colours, and a title that is the name of a block says so in words up to 1.12.2. Removing them works too. |
 | `sidebar` | Scores with a name of their own, two of them the same, one of sixty letters and one with a fixed text for its number: the sidebar says so on every version (up to 1.12.2 the longest is cut). Twenty new names for a line change its team and nothing else, and no line is ever missing. The player's own team and the player list stay as they are, and nothing is left when the objective goes. |
 | `boss-bar` | Two boss bars with title, fullness, colour and notches, a new title, hidden, shown again and removed. On 1.8 the title and a percentage stand above the hotbar and are still there after five seconds. |
-| `protected` | Under spawn protection a block dug by hand, a flower, three flowers in a row and four blocks dug fast are all shown again. Next to the area the same digs go through, and no block comes back for a moment. |
+| `protected` | Under spawn protection a block dug by hand, a flower, three flowers in a row and four blocks dug fast are all shown again. Next to the area the same digs go through, and no block comes back for a moment. Up to 1.18.2 both halves of a door are gone again as well, which the bot puts there first, as the game does. On 1.13 to 1.18.2 a fence is as the server has it again too, after a fence and after dirt beside it that the server refused to let the bot place and dig. In creative the dirt is there again within a second. |
+| `buckets` | Up to 1.20.4: a water bucket and a boat used 4.75 blocks away, which those games allow and the server doesn't, a lava bucket under spawn protection and an empty one on water two deep there, and one of three bottles on water 4.75 blocks away. The bot changes its own block and stacks as the game does, and gets all of it back. Water poured near by stays without a flicker, and the bucket is empty. The scene `bucket-too-far.json` does the same in Mojang's own clients. |
 | `stonecutter` | Eleven blocks are cut into everything their list offers, and each row makes what it shows. That covers blocks other blocks are shown as, and blocks the client lacks: those must make something, and it may look different from the row. The result can be taken. Before 1.14 the rows are stacks in a chest. |
 | `storage` | Eleven blocks that store, from a chest to an ender chest, a hopper, a dropper and a copper chest, open in the right window with their items. In each a stack is taken, halved, shared out one by one, shift-clicked both ways, swapped with a number key, dragged and collected with a double click. After every click both sides have the same in every slot, and nothing is lost or doubled as it closes. |
 | `crafting` | Eleven recipes in the 2x2 grid and a crafting table, by click and by shift click: the result shows and is what the server makes, also for one a client up to 1.11.2 doesn't know or knows from its own time only. Forty logs become 160 planks in one shift click. A grid that is full when the window closes comes back. |
@@ -742,20 +922,27 @@ with the thirteen stages from `storage` on.
 | `workshop` | A grindstone, loom and cartography table do their work in the client's own window or a stand-in, or keep nothing. A crafter shows its preview and switches a slot off, and a stand-in switches it by the same clicks. A chest on a jukebox opens. |
 | `smithing` | A sword becomes netherite by clicks, an iron chestplate gets a trim by shift clicks, number keys put things in and take them out, and what does not belong in the table comes back. Before 1.19.4 it is a hopper with a pane, and clicks on the pane do nothing. |
 | `closing` | A window closed by the player, a chest or a full crafting table that breaks, a player taken far away, a second window straight after the first and a death: the stack on the cursor is never lost or doubled. 105 windows in a row open. |
-| `holding` | Items used by holding the button and letting go, with a second client watching: a spyglass, goat horn, spear and shield are in use for as long as the button is down, a trident flies when it is let go, a crossbow loads and shoots, a bundle empties by one or by all, a brush uncovers a diamond. A stab with a spear does 3 damage, a charge at a run hurts, and the client isn't slowed for it (1.9 to 1.21.10). The bot repeats a use as Mojang's client does for an item it doesn't know as held. |
+| `holding` | Items used by holding the button and letting go, with a second client watching: a spyglass, goat horn, spear and shield are in use for as long as the button is down, and up to 1.16.5 the spyglass zooms for just as long, a trident flies when it is let go, a crossbow loads and shoots, a bundle empties by one or by all (`tests/harness/scenes/bundles-used.json` has Mojang's own 1.8.9, 1.12.2, 1.16.5 and 1.20.4 do it, run 51201075242), a brush uncovers a diamond. A stab with a spear does 3 damage, a charge at a run hurts, and the client is neither slowed for it nor told that it is hurt itself (1.9 to 1.21.10). The bot repeats a use as Mojang's client does for an item it doesn't know as held, every fourth of its ticks. |
 | `operator` | A second player joins, is made an operator, loses it, and joins again as an operator. Each time the client can read the whole tree of commands: every argument is one its version has, and 1.19.3 to 26.3 know every registry the tree makes them look up. An advancement is completed and `/time` works. 1.8 to 1.12.2 have no tree and complete `/tim`. |
 | `border` | The world border grows at 20 blocks a second for the client too, from where the server has it, and so it does for a second player who joins on the way. Both warn as many seconds ahead as the server is set to. |
 | `map` | A map drawn over 29 kinds of ground, one for each color a map got since 1.12 and three older ones. Every pixel has a color the client's own game knows, and the server's where it does: an older client stops at an unknown one, and the map stays blank. |
 | `explorer-map` | Maps to seven kinds of place, from a monument to an abandoned camp. The goal is marked where the server has it, with the client's own mark or a cross, and no item names a mark the client can't read. |
-| `sounds` | A note block, a cherry door, an armadillo that eats and a vault, played by name, and a cow and a sniffer that are hurt: the client hears the sound itself if it has it, by number or by name, else the nearest, and nothing for the vault. Stopping a sound reaches it with the name and source it knows. |
+| `sounds` | A note block, a cherry door, an armadillo that eats and a vault, played by name, and a cow and a sniffer that are hurt: the client hears the sound itself if it has it, by number or by name, else the nearest, and nothing for the vault. A pressure plate under a cow is as loud and as high as on 26.4.1. Stopping a sound reaches it with the name and source it knows. |
+| `own-sounds` | Lightning, silent and not, an item and experience that are picked up, and a helmet of the player's, one of another player's and the player's pickaxe that break; then the player puts down planks and glass, uses a comparator, a hoe, a shovel, an axe on a log, a stick on a block and a button, lights a campfire, shears a hive, puts on a helmet and eats an apple: an older client is told what its game doesn't play by itself, once, and a newer one isn't. |
 | `pockets` | Armor and the off hand by click, shift click and the swap key; a shield, which 1.8 moves as the sword it shows, since it has no off hand; dragging, collecting and throwing in the player's own window; items picked up with a chest open and with a full inventory. |
 | `stacks` | Sixteen stacks with all they carry: an enchanted, named and worn sword, a filled shulker box and bundle, potions, tipped arrows, books, trimmed armor, rockets, a loaded crossbow, netherite, a mace, wind charges and a goat horn. Each is taken, put down, shift-clicked, swapped with number keys and the off hand, split, dragged, collected with a double click, thrown out and picked up. The server's stack is the same afterwards to the last component. The report counts the clicks the server had to correct. |
 | `wearing` | Copper and netherite armor, a turtle helmet, elytra, trimmed and dyed armor, heads and a shield go on with the use button, by hand and with a shift click, and come off again. A helmet used with another one on changes places with it. A second client sees each of them on the player as it should, and sees them gone. |
 | `bundle` | A bundle in the player's own window takes in stone and logs with the button the client's version has for it, gives them back on a right click, also from the cursor, changes round with a stack from 1.17 on, and keeps what it holds as it is moved. |
-| `shelves` | Books go into all six spots of a chiselled bookshelf and out again, six kinds of item into a decorated pot that is then broken, and stacks are swapped on the three spots of a shelf, one at a time and all at once with power. On a version without the block the bot uses the item in hand as well, as that game does. Nothing is lost, doubled, thrown or eaten. |
+| `shelves` | Books go into all six spots of a chiselled bookshelf and out again, six kinds of item into a decorated pot that is then broken, and stacks are swapped on the three spots of a shelf, one at a time and all at once with power. On a version without the block the bot uses the item in hand as well, as that game does. Nothing is lost, doubled, thrown or eaten. After each swap a client without shelves is shown what lies there now (`engine/steps/s777_778/shelves.calx`): each thing in its place from 1.19.4 on, as many as there are before, and none once the shelf is gone. 1.21.9 to 26.3, which have shelves, are shown a spear and snow bricks there if they don't know them. |
 | `used-once` | 28 blocks that an older client has as another one are clicked with a pearl, a lava or water bucket, a snowball, a bow or food in the hand: once as a click that ends there, and once as the older game does it, which goes on and uses the item too. The player and the block are the same afterwards. Where a block takes no click, the item works. The same with a pearl in the other hand, and with mobs that take an item: an allay, an axolotl, a tadpole, a goat and a happy ghast. |
-| `creative` | A creative player moves stacks with a model, a stack size, colors, data of a plugin's own and more, and splits one. The server has them afterwards exactly as they were. |
+| `creative` | A creative player moves stacks with a model, a stack size, colors, data of a plugin's own and more, and splits one. The server has them afterwards exactly as they were. Up to 1.20.4 the player also takes a sword with sharpness 1000 from a saved hotbar, and stays. |
+| `pick-block` | Up to 1.21.3: a creative player middle clicks on eight newer blocks, among them a slab, a wall and a chest, which the game answers by putting the stand-in in the hotbar. The server has the real block there, and the client shows it as it shows any other of that kind. A second click on the same block takes the first one in hand and leaves the other slot empty. The stand-in itself, taken out of the creative window, stays what it is. Mojang's own client plays `tests/harness/scenes/pick-block.json`. |
 | `hoard` | A double chest of full shulker boxes with 27 more in the inventory opens five times in a row with every box in it. The player takes one out by hand, one with a shift click and one with a number key, and moves one in creative mode there and back: each is the same box with the same things in it. Then an ender chest of full boxes, a full box opened with boxes in the inventory, a hopper that fills an open chest, and a full box picked up from the ground. |
+| `signs` | A minecart with TNT on a powered rail is lit, and the client hears of it by the number its own game knows, so that the cart flashes. A nautilus is fed a pufferfish, and the client shows hearts or smoke, also where the nautilus is a squid. |
+| `husbandry` | Twenty newer mobs are fed, caught in a bucket, milked, saddled, dressed, sheared and hit, on every version by the mob it shows for them, and the server does what it does for a player of its own version. Over each that falls in love the client shows hearts. What the game takes for food, such as wheat for a strider shown as a cow, is still in the hand. |
+| `by-hand` | An armor stand is dressed with a helmet, a chestplate and a sword, loses the helmet to a click on its head, and falls after two hits. A compass goes into an item frame, is turned, and comes out before the frame does. A cow is put on a lead, tied to a fence and let go, and gets a name from a tag. Each click has the place on the thing it hit, as that version's own client sends it. |
+| `writing-signs` | The player puts down an oak and a cherry sign, writes four lines, clicks it and writes four others, dyes it and waxes it. The editor opens each time but after the wax, and what was written is on the server and comes back. |
+| `there-and-back` | The player is teleported 400 blocks away and back, for 50 ms to 1.5 s each time, with six cows at both places. The cows are there again each time, and so is another player who goes away and comes back. Up to 1.13.2 no mob comes before the chunk it is in (`engine/early.calx`), and no chunk with a mob in it comes twice. The report has how many the server sent early on newer versions. |
 | `mounts` | Horse, camel, pig, strider, boat, raft, minecart, happy ghast and nautilus: got on with a right click, ridden ahead by that version's own rules, and got off with the sneak key. The distance is the one the game's formulas give, and server and client have the mount in the same place. On 1.8 a horse and a camel also go where the player looks, the horse jumps as high as its jump strength says, and the camel dashes. Where the server moves the mount, the row says how long after the key the client sees it move. |
 | `long-ride` | Only when asked for (`--stages long-ride`), as it takes over a minute. A player rides on with one key held for longer than the server's idle limit, on a mount the server moves: a horse on 1.8, a strider on newer games. They are still there after it. |
 
@@ -856,6 +1043,8 @@ npm run survival -- --task <name> --beside ../../build/plugin/shop.calcite --cli
    0 held. It may leave any mess.
 3. `ctx.problem(text)` records a fault and goes on, so one run shows all of them. Throw only when the
    rest of the stage makes no sense. `ctx.advise(text)` records without failing.
+   Wait with `ctx.until`. It returns in a later millisecond than what it waited for, so a `Date.now()` after it leaves that out.
+   A stage that names `dataPacks` finds those on its server. Put it in `ALONE` in `lib/survival/parts.js` as well, so that no other stage plays there.
 4. `ctx.server` ([server.js](../../tests/harness/lib/survival/server.js)) reads and changes the server
    through its console and never looks at the client. `ctx.client` is what the client has, in server
    coordinates. Both drivers have the same methods, so add a new one to both.
@@ -932,9 +1121,15 @@ gh workflow run real-client.yml -f versions=none -f bots='textures.js --restarts
 players on, after a `restart transfer` with older players on, and after a stop and a start in the same folder. Each time
 each version must be offered its pack and get it, and the textures may be fetched only the first time. On Linux and macOS
 all three restarts must be hot: a new process takes over the packs from the old one, which must not take them with it as
-it ends. The players on 1.16.5 and 1.20.1 must be told to join again, and the one on 26.4.1 must stay on. Calcite doesn't
+it ends. The players on 1.16.5 and 1.20.1 must be told to join again, or stay on with a Calcite that [hands them on](#through-a-restart),
+and the one on 26.4.1 must stay on. Calcite doesn't
 restart in place on Windows. It tells the players to join again and ends, and the test starts it again, as a host's start
 script or service does. Hence the run on Linux, in the [real client workflow](REAL_CLIENTS.md).
+
+`--sounds 1.12.2,1.16.5,1.20.4 --fresh none --clients none --fetch none --no-asked` is about [the newer sounds](LEGACY_TEXTURES.md#the-newer-sounds), in about a minute. A player of each version comes to a new server, which fetches the
+recordings from Mojang and makes the pack while they are there, and then they come back: to take it, to say no, to lose it on the way, after the server was stopped and started, and with `newer_sounds` off.
+Each time it looks at which packs they are offered, at the SHA-1 of every recording in them, and at the name by which they are told to play a sound their game lacks. The report says how long the pack took and how many
+calls Calcite dropped. In every other test the newer sounds are off, unless the server is one nobody has set up: each version that joins costs Mojang up to 5 MB.
 
 `--update-from <refract.calcite>` starts a server with an older Refract, waits until that one has made its packs, stops it, puts the new file in its place and starts it again. The bots must get
 their packs, and the report says how many files were kept, made and deleted. A pack that is still right must be kept as it is, none may be missing, and none that nothing uses may be left. It does so a second time with
@@ -965,7 +1160,8 @@ has stood empty for a minute and paused, and then for 15 seconds more. With the 
 programs as cores running from before the start until the packs are ready, which is when Calcite may drop calls of the plugin that
 take too long. With the third, the plugin has 1 ms of a tick instead of 10, as if the server were ten times as slow. The report says how many calls Calcite dropped and how long the slowest took. Then the versions named join one after another, and each must be offered its pack and get it.
 `--early` has the players named join at once while the packs are made, with Mojang's file handed out late on purpose: everyone must wait for
-their pack and get it, be let in with the usual stand-ins after ten seconds where it takes half a minute, and not wait where they can't be made.
+their pack and get it, and not wait where they can't be made. Where it takes half a minute they must be let in with the usual stand-ins after ten seconds, be offered the pack in the world once it is there, and then
+see the block before them and the item in the hand change. The server gives the plugin 10 ms for a packet here, half the usual, so a slow one throws the player out and fails the run.
 `--busy` loads every core, so run it in the workflow and never on a machine someone is using.
 
 The other parts let the plugin fetch its textures from servers that get it wrong, join with bots that accept,
@@ -973,6 +1169,29 @@ decline, lose or ignore the pack, try the message on 1.8 (`lib/textures-asked.js
 does, the server is started again, and they come back, and join a server that has a pack of its own: there Refract's must come beneath it from
 1.20.3 on and not at all up to 1.20.2. The server's changes a stand-in and a block there, and only what
 stands on those may lose its look. The same again with a pack that can't be read, which must leave every stand-in. [LEGACY_TEXTURES.md](LEGACY_TEXTURES.md) says what they showed.
+
+## On a processor without AVX2
+
+Calcite's Legacy build is for these, and Refract has to run on it ([why it does](BUILDING.md#build)). On Linux, qemu takes the place of such a processor. This starts the harness's
+servers as a Nehalem of 2008, which has neither AVX nor AVX2:
+
+```sh
+sudo apt-get install -y qemu-user
+cat > as-older.sh <<'END'
+#!/usr/bin/env bash
+echo 'crash-guard=false' >> calcite.properties
+if [ -d plugins ]; then printf '[plugins.refract]\ntick-budget-ms = 2000\nframe-budget-ms = 2000\n' > plugins/capabilities.toml; fi
+exec qemu-x86_64 -cpu Nehalem /path/to/legacy/calcite "$@"
+END
+chmod +x as-older.sh
+REFRACT_CALCITE="$PWD/as-older.sh" node tests/harness/bin/refract-e2e.js --task older --plugin build/plugin/refract.calcite --clients 1.8.9,1.12.2,1.16.5,1.21.4 --at-once 4 --timeout 180000
+```
+
+The Legacy build is `calcite-linux-x64-v2.tar.gz` of a Calcite release. The crash guard is off because it runs the server as a second process, which would be on the machine's own processor. The
+budgets are wide because everything takes longer in qemu. `textures.js --task fresh` works the same way, and then only says that `calcite.properties` changed, which the script does.
+
+*Verified end to end* on `nightly-2026-12-22` (run 51193835073): 1.8.9, 1.12.2, 1.16.5 and 1.21.4 each played a whole session, the packs were made, and 1.16.5 and 1.21.4 wore them. The same source at Calx's
+own level ended that server as it started. [A release](BUILDING.md#a-release) counts the AVX instructions in both x64 libraries.
 
 ## World gallery
 
@@ -1120,6 +1339,22 @@ The gallery additionally checks the expected ghast model, spikes and pillars,
 all dynamic biome names and selected substitutions in fixed biome registries.
 These tests do not compare pixels or collision boxes.
 
+#### What a game takes for granted
+
+A packet can be read without a fault and still be about something the client doesn't have. Until December 2026 a brewing stand told clients of 26.2 and
+older of a third and a fourth number, where their window has two: the game took them out of a list and failed. The bots took any number.
+What a failure costs depends on the game. From 1.21.2 on it closes the connection. Up to 1.21.1 the packet is lost and the player stays: 1.20.5 to 1.21.1 would leave only if the
+server's login asked for it (`strictErrorHandling`), and Refract says no. Read in the code of each game from 1.14 on, and *seen* on 26.2 and 1.21.1.
+
+`lib/strict-state.js` remembers what a client was told, by the rules of Mojang's own, and every bot fails with "something the
+game fails on" when
+
+- a window gets a stack or a number for a place it lacks,
+- an entity gets a value of another kind than it keeps there, or one past its last,
+- something that isn't alive swings, picks something up or has attributes,
+- a boss bar or a waypoint changes that isn't there,
+- an objective is made twice, or a player leaves a team without being on it.
+
 ## Every item
 
 `item-table.js` sends every item of 26.4.1 to every older client and back, through the whole chain in both
@@ -1181,8 +1416,8 @@ node tests/harness/bin/entities.js build/xlate --json build/entities.json
 
 [docs/ENTITIES.md](../ENTITIES.md) is the result: what each entity is shown as, whether the stand-in has its size, whether it gets
 the real name, and which looks and behaviour are lost. The check fails when the page no longer fits what the engine does, and
-when a client would get data at an index or of a type its own entity doesn't have. A wrong type throws it out, and from
-1.20.5 on so does an index too many. The few such cases that are right are in `KNOWN` in `lib/entity-looks.js`, each with its reason.
+when a client would get data at an index or of a type its own entity doesn't have. The game fails on both, and from 1.21.2 on
+that ends the connection ([why](#what-a-game-takes-for-granted)). The few such cases that are right are in `KNOWN` in `lib/entity-looks.js`, each with its reason.
 
 `lib/entity-looks.js` also says what each field shows a player. A new version's field in neither of its lists stops the
 script until it gets a place. A change that is meant to change a stand-in runs the script and commits the page.
@@ -1192,19 +1427,56 @@ flags in other bits, and the page says nothing about that. Nor does it know what
 
 ## Every sound
 
-`sounds.js` sends each sound of 26.4.1 to every older client and reads what arrives by that game's own list. It takes about seven
-seconds.
+`sounds.js` sends each sound of 26.4.1 to every older client, once as to a player who took the pack with [the newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) and once as to one who didn't, and
+reads what arrives by that game's own list.
 
 ```sh
 node tests/harness/bin/sounds.js build/xlate            # writes docs/SOUNDS.md
 node tests/harness/bin/sounds.js build/xlate --check    # what CI runs
 ```
 
+It also fails for a mob that an older game hears nothing of, or only the thump of anybody who is hurt (`voiceless` in `tests/harness/lib/sound-table.js`, with the few that are
+left so on purpose). Until 23 December 2026 that was half of the cows, pigs, chickens and cats, six of the seven kinds of wolf, and most of the young. `tests/harness/scenes/voices.json`
+has Mojang's own games play one of each.
+
 [docs/SOUNDS.md](../SOUNDS.md) is the result. The check fails when the page is out of date, when a client hears something else, or
 nothing, for a sound whose recordings it has, when it is told a sound it doesn't know, and when it hears the click of a button for
-anything else. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
+anything else. It fails too when a client with the pack isn't told to play a sound the pack has by its name there. Which recordings are the same comes from the rules ([MAPPINGS.md](MAPPINGS.md#sounds)), not from the engine's tables.
+
+It also fails if a client isn't told to play a sound as loud and as high as `engine/gen/loudness.calx` says. That table has what the games' own lists of sounds differ by (`tools/textures/loudness.js`),
+and `packs.yml` compares it with Mojang's on `main` and every night. How loud a game really is nobody has measured: it says in its log what it plays, not how loud.
+
+For much of what happens in the world the server only names an event, and the game does the rest. `engine/world_events.calx` tells an older game what it
+doesn't know. Each such event goes to every client too, and the check fails unless it hears the same as for the sound by itself, and gets the particles or the older event that belong to it.
+`tests/harness/lib/world-events.js` has the first version of every event, read in the games' own code, and why some are left out. `tests/harness/scenes/world-events.json` with `pack=sounds`
+plays six of them in Mojang's own game.
+
+A block that breaks is such an event too. The check breaks the first and the last state of each kind of block in `engine/gen/breaks.calx` for every client. Who has the pack must get the
+block's own sound and pieces of the very block the event would have shown, and who doesn't must get the event. `tests/harness/scenes/broken-blocks.json` with `pack=sounds` breaks five of them
+in Mojang's own game, the first one by the event, to compare the pieces.
+
+Up to 1.20.2 a game shows one cloud for every explosion and plays one sound, or none up to 1.14.4, and up to 1.21.8 it doesn't know the smoke of the blocks. `engine/explosions.calx` tells it all three. The
+check lets TNT, a small explosion, wind charges, a mace and a silent explosion go off for every client, with the pack and without. It fails unless each hears and sees what it does for that sound and that
+particle alone, with as much smoke as there were blocks (`tests/harness/lib/explosions.js`). `tests/harness/scenes/explosions-heard.json` with `pack=sounds` has five of them in Mojang's own game.
+
+Today's server leaves three things to the game that older games leave to the server: thunder, up to 1.16.5, the sound of gear that breaks, up to 1.13.2, and on 1.8 the pop of an item that is picked up and the ring of experience. `engine/unheard.calx` tells those games. The check
+lets lightning strike, silent and not, and gives a cow every status there is for gear that breaks. It fails unless each client hears just what it hears when the sound comes by itself, and a newer
+one nothing (`tests/harness/lib/unheard.js`). The stage `own-sounds` does the same with a server, and `tests/harness/scenes/lightning.json` and `picked-up.json` in Mojang's own game.
+
+It also leaves a player's own hands to their game, which 1.8 leaves to the server: a block put down, a button, a comparator, a hoe, a shovel. `engine/own_hands.calx` sees in the server's answer to a use what the
+hand did. That takes a server that answers, so the check only looks whether every state of those blocks is in the engine's table, and the stage `own-sounds` does the rest. `tests/harness/scenes/own-hands.json`
+is for Mojang's own 1.8.9; of its steps only the axe on a log is for 1.12.2, whose game plays the others by itself.
+
+A few sounds have changed sides the other way: today's server tells everybody of flint and steel, shears on a hive, armor that is put on and a saddle on a pig, which older games play by themselves, so their player heard each twice. And since
+26.4 the player's own game burps after a meal, which up to 26.3 waits for the server. `engine/played.calx` keeps back the one and adds the other. The check here only compares its numbers with the newest game's lists of sounds, items and food;
+the stage `own-sounds` and `tests/harness/scenes/own-items.json` do the rest. Where `"times": 1` stands in a scene, Mojang's own game must play that sound once and not twice.
+1.9.4 fails there at the helmet: its own game plays that twice, and played it three times before.
 
 This is a schema check. Nobody has listened to every stand-in.
+
+What a game makes of it, the game says itself: `tests/harness/scenes/all-sounds.json` in [a real client's run](REAL_CLIENTS.md#scenes)
+has the server play every sound and reads in the game's log which recording it played. It fails when the table has a sound as right
+and the game says otherwise.
 
 ## The slowest call
 
@@ -1213,7 +1485,9 @@ packet. `slowest.js` sends each client version what a large server has: a join w
 skins, 1,000 commands of plugins, a double chest and an inventory of full shulker boxes, a hall of signs, every statistic, and so
 on (`lib/large-server.js`). Then the player clicks a full box and a full book, hands them back in creative mode and closes a book
 with 100 pages, each in that version's own format (`lib/large-client.js`). First come the calls of the login itself, which
-build the player's translator, on a server with compression and on one without. It prints the slowest packet of each version and fails when one is over its limit.
+build the player's translator, on a server with compression and on one without. A player whose game takes the pack with the newer textures gets
+the whole join after their answer. Last, a player with the pack from 1.19.4 on sprints
+through a town in which one block in eight is a newer one with displays over it (`lib/town.js`). A tick of that has a limit too, 20,000 turns. It prints the slowest packet of each version and fails when one is over its limit.
 
 ```sh
 calx build --release --fuel tools/xlate/xlate.calx -o build/xlate
@@ -1224,8 +1498,16 @@ node tests/harness/bin/slowest.js build/xlate --ms 1.8.9    # in milliseconds, o
 
 It goes by loop turns, which are the same on every machine, so it runs in `ci`. A million of them take 0.5 to 1.7 ms on the
 machine the limits were set on, depending on the work. The limit is 4 million for a packet, a fifth of Calcite's own, and 1.6
-million for one that comes many times a minute. A call of the login has 2 million: every player needs it, and nobody gets in without. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
+million for one that comes many times a minute. A call of the login has 1.6 million: every player needs it, and nobody gets in without. What follows the answer about the
+pack has 0.7, as after a restart many give it at once. What a player sends stays below 0.9 million. What is over it and known to be is in `KNOWN` with a limit of its own. Add a case when you find
 something else that grows with a server's age, its players or its plugins.
+
+On some versions it also watches the memory. A player's heap gives nothing back until the player leaves, so a buffer that grows bit by
+bit leaves holes behind that nothing else fits in. The player gets 160 new chunks and a cow with each, and loses what lies 40 chunks behind, inside a heap like the one Calcite gives
+(`xlate --memory`), and the heap may not take more than 1 MiB from the 40th chunk to the 160th. `KEEPS GROWING` means that something large is
+made without the room it needs: use `Writer.room` for it.
+The same walk says what a chunk takes: at most 234,000 turns up to 1.15.2 and 49,000 from 1.16 on, with a limit a little above. With many
+players on a server most of the time goes there ([how to write such a loop](STEPS.md#what-comes-many-times)).
 
 ## The meaning of every field
 
@@ -1249,16 +1531,23 @@ a list and all of them in one in every place a text can stand (`text-places.js`)
 Mojang's jar, reads what comes out. A client that refuses a packet closes the connection, so each complaint is a player thrown out.
 
 ```sh
-node tests/harness/bin/every-value.js build/xlate --jobs 8                           # all 51 games
+node tests/harness/bin/every-value.js build/xlate                                    # all 51 games
 node tests/harness/bin/every-value.js build/xlate 1.20.4 --packet '^sound' --games ~/games    # one game and some packets
 ```
 
 It needs Java 25 and, for the packets of a login, Calcite. The games are fetched from Mojang into a folder that is deleted again, or kept in
-`--games`; they may not go in the repository, a cache or an artifact. It runs every night and in the round before a release. To run it for a branch, on two machines:
+`--games`; they may not go in the repository, a cache or an artifact. In a folder that is kept, a game that got the same packets before isn't asked again, and what it said then counts: after a change in one step only the
+games that get something else are started. The join is kept there too, for the same Calcite, as no two are alike. Two games with all 66,000 packets took 71 seconds and then 16 (23 December). `--packet '^none$'` looks at the join alone. It runs every night and in the round before a release. To run it for a branch, on three machines:
 
 ```sh
 gh workflow run reads.yml --ref <branch>
 ```
+
+With `--shown build/plugin/shown.calcite` (`bash tests/harness/plugins/build.sh shown`) the player who joins is then shown everything that test plugin has:
+holograms, figures, displays, sidebars, a team, lines in the player list, bars, blocks, a border, a dialog and a camera, as plugins
+show them through Calcite. `/see alone` in it leaves everybody out of the player's list, for the stage `hidden`, and `/see below` moves a line, for `lines`. With `--packs mine,newer` the server has two data packs of ours (`lib/data-pack.js`): `mine` with worlds, biomes, enchantments,
+paintings, songs and trims of its own, all of which the player sees, and `newer` with something no older game has in every place where an entry can name something. The nightly run does both. That part also fails when a client is given an entity ID it already has for another entity
+(`lib/entity-ids.js`), as the new one takes the other's place.
 
 A value counts when 26.4.1's own code reads it. One it takes for another value isn't something a server sends, and is left out, and so is what the rules in
 `lib/every-value.js` say no server does, such as a recipe that makes air.
@@ -1268,6 +1557,26 @@ the states of a connection, the two directions, and what starts the game's regis
 
 **What it doesn't show:** whether the value means the same after the way down, only that the game can read it; and
 two values that only go wrong together. What Refract drops because it couldn't read it shows as a fault of its own.
+
+### What the server reads of the older games
+
+`--up` goes the other way: every value a player of an older game can send, in play and from 1.20.2 on while the server configures them, first read by that game's own
+code, then sent up through Refract and read by 26.4.1's. A server that can't read a packet closes the connection, and one Refract drops is a click that never happened.
+
+```sh
+node tests/harness/bin/every-value.js build/xlate --up --games ~/games                             # all 51 games, 4 minutes
+node tests/harness/bin/every-value.js build/xlate 1.12.2 --up --packet set_creative_slot --games ~/games
+```
+
+Most of it is what a player in creative mode has in hand, as the server takes such a stack as it is sent (`lib/creative-stacks.js`): every stack a server can send
+back again, what the game's own list has, a picked block with what is in it, and what players make by command and keep in a saved hotbar, such as a sword with
+sharpness 1000. Up to 1.12.2 a book, a name on the anvil or a command block goes through a plugin channel
+(`lib/channels.js`), and every game says there who it is and which mods it has. A click in a dialog comes from there too. What a player writes is short, long and in letters of more than a byte. `NEVER` in `lib/every-value.js` has what the game's server reads and
+no player sends, each with the reason.
+
+It leaves out the login, which Calcite reads itself, and what only moves the connection on (`ONCE`).
+
+### What the bots' schema has wrong
 
 `--own` turns it round, and has each game read what is made from the schema the bots have of it. That is how the
 [mistakes in minecraft-data](#known-faults-in-the-libraries) were found.
@@ -1346,7 +1655,7 @@ With `--secure-chat` the server asks for signed chat, as it does by default. Eac
 tell the player why it doesn't. With `--any-chat` the server doesn't ask for it, as the README tells an owner to set it. What each version says has to come through then, and the
 server's log has to mark it `[Not Secure]` through 1.19.2 and no later.
 
-All three run every night and in the round before a release. For a branch: `gh workflow run real-client.yml --ref <branch> -f versions=none -f control=false -f bots="online.js; online.js --secure-chat; online.js --any-chat"`. The last line says how long Refract's slowest
+`--every-way` does all three, one after the other, in two minutes and a half on GitHub. That is what runs every night and in the round before a release. For a branch: `node tests/harness/bin/bots.js online.js --every-way --github --machines 1`. The last line says how long Refract's slowest
 call took. All versions join the same server, one after the other. With four servers side by side, each still making its packs, the first login on one took 20.8 ms where Calcite allows 20, and the
 player was thrown out (run 51072922504).
 
@@ -1396,6 +1705,8 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
 | 1.21.2, 1.21.3 | `explosion.playerKnockback` | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: the position and the movement | Floats | Doubles |
 | 1.21.2 to 26.4.1 | `move_minecart.steps[]`: `yaw` and `pitch` | A float | A byte |
+| 1.21.11 | `chat_command_signed.checksum`, from the client | A signed byte, so a bot that signs falls silent at the first one above 127 | An unsigned one, as in the versions around it |
+| 1.21.6 to 26.4.1 | `custom_click_action.nbt`, from the client | A flag, and the NBT | Its length in bytes, and the NBT, or a 0 for none |
 | 1.21.9 to 26.4.1 | `bees.bees[]` | Begins with the bee's NBT | The number of the entity type comes first |
 | 26.1 | `instrument`, `jukebox_playable`, `provides_trim_material`, `damage_type` | A flag in front, and a name without it | No flag |
 | 26.1 to 26.4.1 | `damage_resistant`, `provides_banner_patterns`, `blocks_attacks.bypassedBy` | The name of a tag | A set: a tag, or a list of numbers |
@@ -1408,6 +1719,8 @@ reads either has them wrong, and until 22 December 2026 the bots had most of the
   whatever was in memory. The harness serializes into zeroed buffers to stay deterministic. A
   mineflayer client sending such a field would send garbage; no serverbound packet the bot sends
   has one.
+- minecraft-protocol gives an unsigned message the salt 1. The game leaves it 0 (1.19), and Velocity ends a 1.19 connection that has a salt and no signature. `correctPackets` in `lib/bot.js` mends it.
+- minecraft-protocol opens one chat session for a connection. The game begins a new one on each server a proxy takes it to, and so does `signChat` in `lib/bot.js`.
 - flying-squid 1.12.0: see "Proving the harness".
 - Calcite's protocol bot says in its comment that its record numbers states as vanilla's
   `ConnectionProtocol` orders them; the records it writes use handshake 0, status 1, login 2,

@@ -8,8 +8,10 @@
 module steps.s736_751.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s736_751.store.{ARMOR_STAND, BRUTE_EGG, FALLING_BLOCK, Kind, PIGLIN, PIGLIN_BRUTE, Store}
+import textures.looks.{COAT_IDS}
 import types.sound.{numbered}
 import types.substitute.{note}
 import types.tags.{restore}
@@ -110,8 +112,11 @@ impl Handler<Store> for EntityMetadata {
             some(Kind.Piglin) => kind = 1,
             some(Kind.Brute) => kind = 2,
             some(Kind.Stand(flags, marker)) => {
-                try stand(mut ctx, id, flags, marker)
-                return
+                // Those over newer blocks (`steps.s777_778.coats`) stand in the place whose light they are to have.
+                if id < COAT_IDS.0 or id > COAT_IDS.1 {
+                    try stand(mut ctx, id, flags, marker)
+                    return
+                }
             },
             none => {},
         }
@@ -131,6 +136,17 @@ impl Handler<Store> for EntityMetadata {
             try entry_value(ctx.store.down, entry, mut ctx.r, mut ctx.w)
         }
         ctx.w.u8(0xFF)
+    }
+}
+
+// An armor stand's flags say whether it is a marker (`stand`).
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return match store.kinds.get(entity) {
+            some(Kind.Stand(_, _)) => Seen.Full,
+            _ => Seen.Same,
+        }
     }
 }
 
@@ -304,17 +320,24 @@ impl Handler<Store> for Chunk {
             if n != BIOMES {
                 fail "a whole chunk with {n} biomes, where 1.16.1 reads {BIOMES}"
             }
-            for _ in 0usize..n {
-                ctx.w.i32(ctx.store.biome(try ctx.r.varint()))
+            // Most cells have the biome of the one before.
+            var (before, shown) = (0, ctx.store.biome(0))
+            var cells = try ctx.r.varints(n)
+            for cell in mut cells {
+                if cell != before {
+                    before = cell
+                    shown = ctx.store.biome(cell)
+                }
+                cell = shown
             }
+            ctx.w.i32s(cells)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
-        try sections(ctx.store.down, mut data, mut out)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections(ctx.store.down, mut ctx.r, mut ctx.w)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         ctx.r.copy_rest_to(mut ctx.w)
     }
 }

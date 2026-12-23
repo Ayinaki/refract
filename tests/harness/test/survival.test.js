@@ -9,8 +9,8 @@ import { clientStack, isEmpty, isNative, itemRegistry, stackProblems } from '../
 import { blockProblem, compareState, inventoryDiff } from '../lib/survival/compare.js'
 import { KNOWN, judge } from '../lib/survival/known.js'
 import { faultLines, largestPackets, overBudget, pluginConfig, summaries, traceLines } from '../lib/survival/diagnostics.js'
-import { confirmsLast, inventoryIndexToWindow, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
-import { breakMs, digStatus } from '../lib/survival/driver-modern.js'
+import { confirmsLast, inventoryIndexToWindow, pastOneClick, predictsDrop, readsWindowMinusTwo } from '../lib/survival/driver-mineflayer.js'
+import { ModernDriver, breakMs, digStatus } from '../lib/survival/driver-modern.js'
 import { predictClick } from '../lib/survival/clicks.js'
 import { parsersOf, paths, registriesIn, unreadable } from '../lib/survival/command-tree.js'
 import { slowRelay } from '../lib/survival/latency.js'
@@ -20,9 +20,11 @@ import { STAGES } from '../lib/survival/stages/index.js'
 import dig, { digList } from '../lib/survival/stages/dig.js'
 import { hitsFire } from '../lib/survival/stages/fire.js'
 import { hit, listen } from '../lib/survival/entities.js'
+import { StageContext } from '../lib/survival/context.js'
 import { isSwing, moves } from '../lib/survival/stages/swing.js'
 import { nameOf, says } from '../lib/survival/stages/mob-names.js'
 import { bow, woodOf, woods } from '../lib/survival/stages/mob-looks.js'
+import { Sight } from '../lib/survival/stages/other-player.js'
 import { seats } from '../lib/survival/stages/riders.js'
 import { mapOrder, stonecutterRows } from '../lib/survival/recipes.js'
 import { OwnScreen, Screen, menuNames, menuOf, predictIn } from '../lib/survival/menu.js'
@@ -98,6 +100,15 @@ test('an answer about a place is asked for again while the server is loading it'
   assert.match((await server.askLoaded('setblock', 50))[0], /not loaded/)
 })
 
+test('what a stage has waited for is older than what it does next', async () => {
+  const ctx = new StageContext({ server: {}, client: { alive () {} } })
+  for (let n = 0; n < 20; n++) {
+    let came = 0
+    assert.equal(await ctx.until(() => { came = Date.now(); return 'here' }), 'here')
+    assert.ok(came < Date.now(), 'both in one millisecond')
+  }
+})
+
 test('digging fails as a stage when both the dig and the watch on an earlier block throw', async () => {
   let digs = 0
   const ctx = {
@@ -140,6 +151,20 @@ test('metadata variants are told apart before 1.13', () => {
   assert.deepEqual(stackProblems(340, worn, noted(6, 1)), [])
   assert.match(stackProblems(340, worn, noted(6, 2))[0], /server damage 1, client damage 2/)
   assert.match(stackProblems(340, worn, noted(200, 1))[0], /the bar shows 200/)
+})
+
+test('an enchantment the version lacks is a line above the lore, and the glint stays', () => {
+  const boots = stack('golden_boots', 1, { 'minecraft:enchantments': { 'minecraft:soul_speed': 2 }, 'minecraft:lore': ['Mine'] })
+  const shown = (lore, ench) => {
+    const raw = legacy(317, 1, 0, { Lore: { type: 'list', value: { type: 'string', value: lore } } })
+    if (ench) raw.nbtData.value.ench = { type: 'list', value: { type: 'compound', value: ench } }
+    return raw
+  }
+  const glint = [{ id: { type: 'short', value: -1 } }]
+  assert.deepEqual(stackProblems(340, boots, shown(['§7Soul Speed II', 'Mine'], glint)), [])
+  assert.match(stackProblems(340, boots, shown(['§7Soul Speed II', 'Mine'], []))[0], /no glint/)
+  assert.match(stackProblems(340, boots, shown(['§cSoul Speed II', 'Mine'], glint))[0], /of an enchantment is red/)
+  assert.match(stackProblems(340, boots, shown(['Mine'], glint))[0], /should be the lines \["Soul Speed II"\]/)
 })
 
 test('names and lore must be in the form the version reads', () => {
@@ -367,6 +392,7 @@ test('digging times follow vanilla\'s formula', () => {
   assert.equal(breakMs({ hardness: 2, material: 'mineable/axe' }, 'axe', 5), 500)
   assert.equal(breakMs({ hardness: 3, material: 'incorrect_for_wooden_tool', harvestTools: { 9: true } }, 'pickaxe', 9), 750)
   assert.equal(breakMs({ hardness: 1.5, material: 'mineable/pickaxe', harvestTools: { 9: true } }), 7500)
+  assert.equal(breakMs({ hardness: 3, material: 'mineable/pickaxe', harvestTools: { 9: true } }, 'axe', 5, 27), 2350)
   assert.equal(breakMs({ hardness: 0 }), 0)
 })
 
@@ -508,6 +534,35 @@ test('a rider sits only when the client has both it and its mount', () => {
   assert.equal(seats([spawn(1), spawn(2), old, { name: 'attach_entity', data: { entityId: 2, vehicleId: -1, leash: false } }]).size, 0)
 })
 
+test('another player is where the moves of each version put them', () => {
+  const at = (protocol, ...packets) => {
+    const sight = new Sight(protocol, 'u')
+    sight.see({ name: 'spawn_entity', data: { entityId: 2, objectUUID: 'u', x: 1, y: 64, z: 1 } })
+    for (const [name, data] of packets) sight.see({ name, data: { entityId: 2, ...data } })
+    return [sight.body.x, sight.body.y, sight.body.z]
+  }
+  const step = (dX, dY, dZ) => ({ dX, dY, dZ })
+  assert.deepEqual(at(776, ['rel_entity_move', step(4096, 0, -2048)]), [2, 64, 0.5])
+  // Since 26.3 with the number of its steps, which is 0 for a move without a list.
+  assert.deepEqual(at(777, ['rel_entity_move', { steps: 0, delta: step(4096, 0, -2048) }]), [2, 64, 0.5])
+  assert.deepEqual(at(779, ['entity_move_look', { steps: 2, delta: [step(4096, 0, 0), step(4096, 4096, 0)] }]), [3, 65, 1])
+  assert.deepEqual(at(776, ['sync_entity_position', { x: 5, y: 6, z: 7 }]), [5, 6, 7])
+  assert.deepEqual(at(779, ['sync_entity_position', { position: { type: 'stepped', path: { steps: [{ position: { x: 1, y: 2, z: 3 } }, { position: { x: 5, y: 6, z: 7 } }] } } }]), [5, 6, 7])
+})
+
+test('a player who stands still says where they are every second', () => {
+  const driver = new ModernDriver({ port: 1, protocol: 779, username: 'Still', trace: null, report: { parseErrors: [], handlerErrors: [], announced: null }, log: () => {} })
+  const sent = []
+  Object.assign(driver, { send: (name, p) => { if (name !== 'tick_end') sent.push([name, p?.x]) } })
+  driver.observe('position', { x: 1, y: 64, z: 1, yaw: 0, pitch: 0, flags: {}, teleportId: 1 })
+  assert.deepEqual(sent.splice(0), [['teleport_confirm', 1], ['position_look', 1]])
+  for (let i = 0; i < 45; i++) driver.tick()
+  assert.deepEqual(sent.splice(0), [['position', 1], ['position', 1]])
+  driver.move = { x: 2 }
+  for (let i = 0; i < 20; i++) driver.tick()
+  assert.deepEqual(sent, [['position_look', 2]])
+})
+
 test('a tree of commands is read as strictly as Mojang\'s client reads it', () => {
   const literal = (name, ...children) => ({ flags: { command_node_type: 1 }, children, extraNodeData: { name } })
   const argument = (name, parser, registry, ...children) => ({ flags: { command_node_type: 2 }, children, extraNodeData: { name, parser, properties: registry && { registry } } })
@@ -526,4 +581,11 @@ test('a tree of commands is read as strictly as Mojang\'s client reads it', () =
   assert.deepEqual(unreadable(777, tree, registriesIn('registry_data', { id: 'minecraft:damage_type' })), ['/recipe <recipe> looks up the registry minecraft:recipe'])
   assert.deepEqual(registriesIn('login', { dimensionCodec: { value: { 'minecraft:damage_type': {} } } }), ['minecraft:damage_type'])
   assert.deepEqual([393, 477, 758, 759].map(p => parsersOf(p)?.has('minecraft:nbt') ?? null), [true, false, false, null])
+})
+
+test('a block that breaks at one click takes as long as the attribute makes it', () => {
+  // A note block by the best axe, which digs almost one and a half of them a tick.
+  const slowest = () => Math.ceil(1 / (1.458 * 0.00081)) * 50
+  assert.equal(pastOneClick(0.9, slowest), 0)
+  assert.equal(pastOneClick(0.019, slowest), 1850)
 })

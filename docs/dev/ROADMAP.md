@@ -20,24 +20,22 @@ Take an entry out in the pull request that fixes it, and add what you find. What
 
 ### Textures
 
-- **Most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 248 of the 713 blocks it lacks as themselves, 1.14.4 240 of 635,
-  1.16.5 207 of 548, 1.18.2 160 of 413, 1.20.1 95 of 308, 1.21.1 68 of 251, 1.21.11 41 of 145, 26.3 15 of 25, and the games before
-  1.13 about 50 of 900, because they have few states to spare. *Measured.* Which blocks, and why not the others, is in
-  [BLOCK_LOOKS](../BLOCK_LOOKS.md).
-- **A block with its own look can be picked as its carrier.** In creative on 1.21.3 and older a middle click on deepslate gives a note
-  block, because the game picks by itself. *Read in code.* Start: `engine/steps/s777_778/looks.calx`.
-- **Two slabs on each other are another material** where the game lacks the slabs, although it has the whole block or the pack shows it: two orange wool slabs are acacia planks on every version up to 26.2, and two
-  slabs of deepslate bricks are stone bricks up to 1.16.5. *Read from the tables.* Begun on the branch `textures/double-slabs`: they go where their whole block goes. Start: `whole_of` in `tools/datagen/mapbuild.calx` there.
+- **Up to 1.13.2 most newer blocks have no look of their own.** With the texture pack, 1.13.2 shows 250 of the 713 blocks it lacks as themselves, and the games before
+  1.13 between 50 and 60 of 900, because they have few states to spare. None is left that anything newer could use
+  ([why](LEGACY_TEXTURES.md#18-to-1122)). *Measured.* Which blocks, and why not the others, is in
+  [BLOCK_LOOKS](../BLOCK_LOOKS.md). From 1.9 on an armor stand could wear them as it does on 1.14, on items told apart by their wear. Nobody has tried it. Start: `tools/textures/coats.js`.
+- **From 1.14 on [displays](LEGACY_TEXTURES.md#displays-over-a-stand-in) show the rest**, up to 1.19.3 armor stands: 488 of 635 on 1.14.4, 435 of 548 on 1.16.5, 338 of 413 on 1.18.2, 220 of 251 on
+  1.21.1. They are there for the nearest blocks up to 32 blocks away, 1,024 at most and 512 stands. Farther off, or in a city of newer stairs, a player sees the stand-ins. *Seen* in Mojang's own game. What still goes
+  as something else is what the game draws by code (signs, copper chests, golem statues), and a few whose stand-in sticks out or that give light.
+- **In survival a middle click on a newer block takes nothing in hand** on 1.21.3 and older, even if the player has that block. The game looks for the
+  stand-in's item by itself, and tells the server only when it finds one. *Read in code.* In creative it says what it took, and there `engine/picks.calx` puts it
+  right. Still a stand-in there: a block picked with the control key held, which comes with what is in it, and one picked while swimming or gliding, when
+  the eyes are lower than the plugin takes them to be.
 - **After a plugin's resource pack** players on 1.20.3 to 26.3 see stand-ins, because nobody knows which files that pack has. Calcite knows the files of the pack it makes from its plugins' assets, and
   could tell. *Read in code.* Start: `OtherPack` in `engine/steps/s777_778/packs.calx`.
-- **A pack of the server's own over 10 MB** goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
+- **A pack of the server's own over 25 MB**, or over what the owner has set, 50 at most, goes to players on 1.20.2 and older without the newer textures, and so does a pack from another plugin. Why, and how smaller ones are joined, is in
   [LEGACY_TEXTURES](LEGACY_TEXTURES.md#one-pack-out-of-the-servers-and-ours).
-- **The packs behind a proxy** are not tried. Calcite serves them on the address the player joined on, which with Velocity in
-  front is the proxy's.
-- **After a yes in 1.8's chat, blocks already in sight keep their old look** until the player joins again. *Measured* with bots.
-  Sending the chunks once more would mend it. Start: `settle` in `engine/steps/s777_778/packs.calx`.
-- **Who joins while the packs are made, on a server that takes more than ten seconds for them,** gets theirs only at the next join. *Measured* with
-  bots. The same would mend it, and Calcite has no call for that. Start: `asked` in `plugin/textures.calx`.
+- **Who joins a server with a pack of its own while the packs are made** gets Refract's at the next join on 1.20.3 and newer. *Read in code.* Start: `arrived` in `engine/steps/s777_778/packs.calx`.
 - **Three items are lit a little differently in a slot** up to 1.16.5: `calibrated_sculk_sensor`, `shelf_mushroom` and `decorated_pot`.
   *Seen in Mojang's own client.* Those games can't light them from the front, see [LEGACY_TEXTURES](LEGACY_TEXTURES.md).
 
@@ -50,14 +48,16 @@ packets. What is left:
   a mount it should work, which was not played. Up to 1.21.10 a shield in the off hand goes up with every use of a spear, and slows the player too. *Read in the jars.*
 - **A brush makes a mooshroom vanish** for the player who clicks it, up to 1.12.2: the game shears it, and takes the mooshroom away
   before the server has made a cow of it. It is back when the player has been away. *Seen in Mojang's own client.* Everything else a stand-in does
-  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed.
+  to a mob is put right (`engine/mob_clicks.calx`), but for hearts over an animal that wasn't fed. So is what anything does to a mob
+  that is shown as another, but for the hearts 1.8 shows for half a minute over a strider fed wheat.
 - **Stand-ins stack higher or lower than the real item** up to 1.20.4, where a stack can't say its limit itself.
 - **A rare newer item has a colored name in the list on a closed box** on 1.20.5 to 1.21.11, where the game writes them all in one
   color. *Read in code.* On older versions `uncolor` in `engine/steps/s765_766/items.calx` takes the color off.
 - **A piglin head on someone's head is a skeleton skull** up to 1.19.2. It is right in a slot and in the hand, but the game draws a worn
   skull with code of its own, which no pack changes. *Measured* in the packets.
-- **Worn copper armor looks like its stand-in** up to 1.21.1. From 1.20 on an armor trim could show copper, but then a piece with a trim of its
-  own could show only one of the two. Why is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). *Read in code.*
+- **The player's own copper armor looks like iron armor when worn** on 1.20 to 1.21.1 if the piece has a trim of its own, and to who hasn't got the pack on 1.20 to 1.21.8. On others it is
+  leather dyed like copper there, as it is on everybody up to 1.19.4 (but for the player's own boots from 1.17 on). It could be on the player too. A horse's looks like iron armor up to 1.13.2.
+  Why is in [LEGACY_TEXTURES](LEGACY_TEXTURES.md). *Read in code.*
 - **A hotbar saved in creative mode forgets enchantments in full boxes** if it was saved while many boxes were in sight and is loaded
   on another day. *Read in code.* Why is in [MAPPINGS](MAPPINGS.md), "Creative stacks".
 - **A creative player who picks an item off a frame** on 1.21.3 or older gets it without what the version doesn't know. The game
@@ -68,15 +68,15 @@ packets. What is left:
 
 ### Blocks
 
-- **Several slow blocks clicked away quickly in a row** on 1.18.2 and older, blocks that break at one click for the client
-  only (lanterns, candles, amethyst, bamboo, eggs). Of those clicked within about half a second of each other one can come
-  back once, because the server finishes one block at a time. *Measured* in Mojang's own 1.8.9 and 1.12.2. One at a time they
-  break. Start: `engine/steps/s758_759/digs.calx`, which could keep the lost dig and send it again.
 - **Digs of a stand-in take as long as the real block's**, since the client gets the server's speed for them
   (`engine/dig_speed.calx`). What is left of blocks that go too early or too slowly:
   - A block the client breaks with one click and the server doesn't: a lantern, a candle or an amethyst cluster as a plant or a
-    torch. The player sees it go, come back, and go for good when the server is through. No speed helps against a hardness of 0,
-    only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
+    torch. One click is enough, where 26.4.1 wants the button held, and the server is through on its own time. *Measured* with bots (`one-click`).
+    Until then a block that takes it more than 1.5 seconds is in sight again, and a player who holds the button digs it as on 26.4.1 (*seen* in Mojang's own
+    1.8.9, 1.12.2, 1.16.5, 1.19.2, 1.20.4 and 1.21.1, scene `button-held.json`). What
+    goes as something without any hardness, such as a lantern as a torch, flickers. To want the button held, the engine would have to
+    tell one click from a held button, which clicks again every six ticks once the block is back.
+    No speed helps against a hardness of 0, only another stand-in, which is why infested stone is plain stone from 1.13 to 1.16.5.
   - A block that takes the client four ticks or less by itself can be gone before the help is there. It comes back once. With the texture
     pack that is, on 1.19 to 1.19.4, what goes as a chorus flower or as cherry leaves: cherry and pale oak planks, pale oak wood, copper grates and
     trial spawners. `cost` in `tools/textures/match.js` could prefer a carrier that is slower than the block over one that is faster.
@@ -87,25 +87,32 @@ packets. What is left:
     diamond and emerald ore, where it gets nothing, the client is through four times too soon, and the ore comes back until
     the server is. From 1.20.5 on the stack could say so itself, in `tool`. *Read in code.*
   - Conduit power doesn't hurry a client before 1.13, which has no such effect. *Read in code.*
+- **The light of a stand-in, once a block is put down.** A chunk comes with the server's light, so what stands there when a player comes is lit right. After
+  a change the game works the light out by itself, from the block it is shown, until the chunk is sent again: a lightning rod shines up to 1.16.5, since an
+  end rod does, and glow berries, lava in a cauldron and a charged respawn anchor give none. From 1.17 to 1.20.2 it is only weathered and oxidized copper bulbs, trial
+  spawners and vaults, which stay dark. The server sends light only to who has the chunk at the edge of their view, as Mojang's does, and a plugin
+  can't ask for it. *Read in code*, and counted from the games' own light of each block. It takes a call in Calcite that sends one player a chunk's light. Up to 1.13.2 light comes only with the
+  blocks.
 - **Stand-ins that are solid where the block is not.** Powder snow can be stood on up to 1.16.5 by who has no pack, on 1.8 by who has not turned it on. *Read in code.* [BLOCKS](../BLOCKS.md) has them all, on every version. Start: the block tables ([MAPPINGS](MAPPINGS.md)).
-- **A refused placing is only tried on samples**: both halves of doors, beds and tall plants, slabs onto slabs and buckets when the
-  server says no (`refused` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
-  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.12.2, 1.13.2, 1.16.5 and 1.21.1 what it does on 26.4.1
+- **A refused placing is only tried on samples**: doors, beds, a tall plant, fences and what else is joined to its neighbours, and buckets when the
+  server says no (scenes `refused-halves.json` and `refused-neighbours.json`, and `protected` and `buckets` in the survival suite). What is allowed has been gone through: every item placed on land and in water, and
+  every block clicked with an empty hand and 29 items, does on 1.8.9, 1.9.4, 1.12.2, 1.13.2, 1.14.4, 1.16.5, 1.17.1, 1.19.4, 1.20.4 and 1.21.1 what it does on 26.4.1
   ([how](TESTING.md#placing-and-using-every-block)). *Verified end to end* with bots; on 1.12.2 and 1.16.5 also with 100 ms of
   latency, but for the clicks with something in the hand.
-  On 1.9.4 and 1.14.4, each gone through once, one case of some 15,700 differs, and why hasn't been looked into: on 1.9.4 a bucket of powder snow
-  does nothing on a chiseled bookshelf, and on 1.14.4 black concrete powder has become concrete after a click on it with an oak sign.
-  1.17.1, 1.19.4 and 1.20.4 are still to be gone through.
-- Known from #147: a hole dug from more than 5.5 blocks away stays open on the client, a sign put back has no text, and a bucket
-  emptied under spawn protection can leave water only the client sees. *Read in code.*
+- **What lies on a shelf turns** up to 1.19.3, because it is shown as something dropped. The hand of an armor stand nobody sees would hold it still, but each kind of
+  item sits differently in it, so it needs a table for each. Start: `tools/blocks/shelved.mjs`, which has one for item displays. The pattern of a banner and the trim of armor are left out on
+  every version (`docs/steps/notes/s777_778.md`, "What lies on a shelf").
+- **The back of a sign** is blank up to 1.19.4, whose signs have one side. A sign that hangs or stands could be shown turned round, with the other text, to a player
+  who is behind it. Nobody has tried it. *Read in code.* Start: `block_entity_nbt` in `engine/steps/s762_763/clientbound.calx`.
+- **The stack in the hand looks one smaller after a placing the server refused**, until the slot is told again. *Seen in Mojang's own client* on 1.13.2 to 1.21.4 (run 51245575815). Not looked at
+  on Mojang's own server. Start: `engine/pours.calx`, which gives back what a bucket took.
+- A hole dug from more than 5.5 blocks away stays open on the client up to 1.18.2, because the plugin tells of no block that far away: it
+  could be one Calcite hides from the player. *Read in code.*
 
 ### Movement
 
-- **Small blocks an older game has less of, on a mount.** On foot the player is led over or around a lantern the client walks through
-  (`engine/steps/s777_778/obstacles.calx`). A horse or a boat steered into one is put back. *Read in code.* Players who crouch, swim or glide are
-  taken to stand, so one who crawls under a hanging lantern is led around it. *Read in code.*
-- **Beds, elytra and game modes** have stages on the branch `steps/modes`, which found no fault. They need rows in
-  [TESTING](TESTING.md) and a pull request. More kinds of teleport are on `harness/teleport-kinds`.
+- **Small blocks an older game has less of, in another pose.** Players who crouch, swim or glide are taken to stand
+  (`engine/steps/s777_778/obstacles.calx`), so one who crawls under a hanging lantern is led around it. *Read in code.*
 
 ### Containers and crafting
 
@@ -120,6 +127,9 @@ out. All *read in the client's files* unless it says otherwise.
 
 - **Stand-ins of another size**, *measured* with the table, where the old game has nothing closer that also moves and answers as the entity does: a turtle is a squid and a phantom a bat up to 1.12.2, a bee a
   parrot or a bat up to 1.14.4, a warden an iron golem up to 1.18.2, a camel a horse up to 1.19.2 so that it can be ridden, a llama a horse up to 1.10.2. Start: `tools/datagen/mappings/fallbacks.txt`.
+- **A mannequin before 1.21.9** is a player with its skin, gear, pose and name. The line below its name is left out: a text display could show it
+  from 1.19.4 on. So is a name that only shows when the player aims at the figure, and a skin the server knows by its owner's name alone, which a newer game
+  looks up at Mojang. Start: `engine/steps/s772_773/figures.calx`.
 - **A cushion before 1.19.4** is a falling carpet: a quarter as high as it should be, and a click finds it a whole block high. Laid on a carpet, it
   takes that one out of the client's view until its block is told again.
 - **A thrown potion can lose its colour** on 1.9 to 1.9.4. Vanilla has the same fault.
@@ -127,9 +137,14 @@ out. All *read in the client's files* unless it says otherwise.
 
 ### Interface
 
-- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Deepslate, copper and tuff sound like stone where they
-  could be nearer, a baby cat and most kinds of wolf sound like any mob, and ice breaks like stone. 1.8's own table is made by hand and
-  misses 17 sounds that 1.8 has.
+- **Some sounds have a poor stand-in**: [SOUNDS](../SOUNDS.md) has them all. Since [the pack has newer sounds](LEGACY_TEXTURES.md#the-newer-sounds) this is about
+  players who say no to it, about their first visit, about 1.8, and about a quarter of the sounds on 1.9 to 1.12.2 that the 5 MB have no room for.
+- **What an older game still doesn't see of the world**: the purple line from where an enderman, a shulker, a dragon egg or a player who ate a chorus fruit was to where they went, up to 26.2: 26.3 draws it for an event of its
+  own. The cloud at the place an enderman or a player left is there, because the server still sends the older word for that too; copper that is scraped or waxed up to 1.16.5, dust under a mace up to 1.20.4, and flames of a trial spawner. Their sounds are there.
+  *Read in code.* Start: `LEFT` in `tests/harness/lib/world-events.js`, and `engine/world_events.calx`.
+- **What the pack's sounds don't reach yet**: what a player digs and steps on, and from 1.9 on what they place, which a game plays by itself; copper that a player scrapes or waxes up to 1.16.5, which only others hear; what a mob does and the server only says by a number
+  (`entity_status`: an evoker's fangs, a totem up to 1.10.2, an armadillo that peeks), sounds that follow an entity up to 1.19.2, and players on 1.20.2 and older on a server with a pack of its own, whose one pack has no sounds.
+  *Read in code.* Start: `engine/types/sound.calx`, and `engine/textures/joining.calx` for the last.
 - **Coordinates completed in a command are 64 too high** on 1.13 to 1.16.5. *Read in code.* It waits for command completion in Calcite.
 
 ### Joining and tags
@@ -139,7 +154,7 @@ out. All *read in the client's files* unless it says otherwise.
   protocol with 1.21.3.
 - **Join time.** Building the chain is the slowest part. On 1.8.9 it came to 8.5 million loop turns in one call, the first configuration
   frame (`custom_payload`). On one of GitHub's machines Calcite stopped that call at 21.7 ms, and the player was out. Now no call of a login takes
-  more than 1.2 million, or 1.7 on a server without compression. *Counted.* The one that was also timed to its end, 0.9 million on 1.15.2, took
+  more than 1.1 million, or 1.4 on a server without compression. *Counted.* The one that was also timed to its end, 0.9 million on 1.15.2, took
   5.2 ms there while two servers started at once, so the largest may take 7 to 10 of the 20 ms on such a machine. Then comes the tags packet (2 to 3 ms, *measured*). The aim is 1 ms a frame. `s763_764` lets 64 chunks through a tick, which
   nobody has tuned.
 - **Newer clients on an older server** are not supported. Add routes as protocols appear beyond the server. The steps that lead up
@@ -150,33 +165,27 @@ out. All *read in the client's files* unless it says otherwise.
   known, as Calcite's report went with the server's folder. By loop turns nothing stands out: in three recorded visits to the same server, 197,000 packets,
   the dearest on 1.21.1 is the registries at the join with 548,000 (1.21.8: 320,000), and a chunk in flight takes at most 74,000 (60,000).
   A million is 0.5 to 1.7 ms ([how](TESTING.md#the-slowest-call)).
+- **Making the texture packs goes over its 10 ms now and then**, *suspected* to be a slow moment of the machine, and not shown. Calcite then drops that step, Refract takes it again, and the packs come a
+  second or two later. In one night (run 51240426147) it was once each in the visits of 1.13.2 (10.2 ms), 1.15.2 (10.3) and 1.21.3 (13.2 on the processor), 3 of 52, three seconds after the start with nobody on. The night before
+  (run 51232380070) had 0 of 52. It was also seen in runs 51212256404 (10.7 ms) and 51232779934 (12.8), before the late packs and the Calcite they need. Against that stand 24,000 steps on GitHub's machines, some with every processor
+  busy, of 1.35 ms at most (run 51243531578). Nobody has caught the step it is.
 
 ### Tools and tests
 
-- **Processors without AVX2 can't run Refract.** Both libraries are built for x86-64-v3, and with one in `plugins/` Calcite's Legacy build ends with an illegal instruction as it
-  starts. *Measured* on Linux, with qemu as an Ivy Bridge: without Refract it starts. A bundle holds one library for each system, so a file for both needs help from
-  Calcite, or a second file built with `--cpu x86-64-v2`. Or one built that way for everybody: what that costs in speed isn't measured.
+- **The Windows library hasn't run on a processor without AVX2.** It is built the same way as the Linux one, which [has](TESTING.md#on-a-processor-without-avx2). qemu's user mode
+  runs Linux programs only, so it takes such a computer, or a whole Windows inside qemu.
 - **The log shows a lost packet only once per connection.** One line for each new kind in a server run would tell an owner more. Start:
   `plugin/refract_plugin.calx` and `plugin/debug.calx`.
 - **The audit of meanings** on the branch `audit/semantics` compares what a packet's values mean in each version. It needs its
   coverage map, tests and a CI step. Leads it has not followed: map colours, `craft_progress_bar`, types of command
   arguments, the `MC|*` channels in `s340_393`, `edit_book` in `s753_754` and `s755_756`, spawns of paintings and orbs, fields
   of the configuration and login, and biomes with a particle the client lacks.
-- **Reading our packets with the client's own code**: `harness/client-decode` has the Java half, never compiled. Missing: the script
-  that fetches the client, translates and reports, and the docs.
-- **The bot can send two positions in one tick** after a respawn on 1.21.2 and newer, and the server then removes it with
-  `invalid_player_movement`, as vanilla would. *Seen once* on 1.21.4 on a busy machine. Mineflayer sends a `position_look` of its own
-  with no `tick_end` after it. Start: `tests/harness/lib/bot.js`.
-- **A Velocity in online mode**, with real accounts, and the resource packs behind a proxy are not tried
+- **A real account behind a Velocity** is not tried. Bots on every version from 1.13 are, and Mojang's own client on 20 of them, with a login service of ours
   ([Behind Velocity](TESTING.md#behind-velocity)).
-- **CI** runs no survival session.
-- **Scenes not run in Mojang's own client** ([REAL_CLIENTS](REAL_CLIENTS.md)): the scoreboard.
-- **Two errors in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves them out. The other parts of those visits passed.
-  - 1.8.9, run 51058637869, *seen once*: `[Client thread/ERROR]: Item entity 834 has no item?!`, a second after the player joined again from the server list. It is the game's own (*read in the client's
-    files*). A dropped item comes in two packets, the entity and then its data with the stack, and 1.8.9 takes in what has arrived once a frame. If only the first is there, it draws the item as a stone
-    block for that frame and logs this. No rule lets the line through yet.
-  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 1.14.1, 1.14.3, 1.16.3, 1.16.5 and 1.19.3, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
-    every version from 1.14 on. 1.21.4 logged it in a visit (run 51067464342), as the player went into the Nether, and not on Mojang's own server, where it has changed worlds 400 times.
+- **An error in the game's own log**, on 22 December. A visit goes red on such a line, and nothing leaves it out on most versions. The other parts of those visits passed.
+  - The sound engine at a change of world: `Stop: Invalid name parameter.` It is the game's own on 19 versions from 1.14 to 1.21.8, where it no longer turns a visit red ([REAL_CLIENTS](REAL_CLIENTS.md#the-tour)). *Suspected* to be on
+    every version from 1.14 on: the others changed worlds 200 times each on Mojang's own server and didn't say it (run 51243011228), but on those that did it was often once in 200. 1.21.4 logged it in a visit (run 51067464342), as the player
+    went into the Nether, and not on Mojang's own server in 400 changes. There 1.15 said it once from the thread that draws too, and that is still an error to us.
     Start: `SOUND_ENGINE` in `tests/harness/lib/real-client/logs.js`. A version goes in when it has said it with no Refract near.
 
 ## Translation and multiplayer checks

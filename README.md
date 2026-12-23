@@ -7,20 +7,20 @@ install nothing and join on the address they always use.
 
 ## Install
 
-1. Use **Calcite 26.4.1**, the nightly build of 22 December 2026 or a newer one, on an x64 [processor with AVX2](plugin/README.md#install) or on Linux ARM64.
+1. Use **Calcite 26.4.1**, the nightly build of 23 December 2026 or a newer one, on a [processor with AVX2](plugin/README.md#install).
 2. Stop the server and put [**refract.calcite**](https://github.com/TrygveDev/refract/releases/latest/download/refract.calcite) in `plugins/`.
 3. Start the server.
 
 That's it. No proxy, no extra port, nothing to set. **[The guide](plugin/README.md)** says what your players see, what doesn't work yet, and what to do with a resource pack of
 your own, a Velocity proxy or a slow server.
 
-The file is for Linux x64, Linux ARM64 and Windows x64. [What is new](https://github.com/TrygveDev/refract/releases/latest), and [how to tell if your Calcite is too old](plugin/README.md#install).
+The file is for Linux x64 and Windows x64. The version after 0.2.0 runs on Linux ARM64 too. [What is new](https://github.com/TrygveDev/refract/releases/latest), and [how to tell if your Calcite is too old](plugin/README.md#install).
 
 ## What players see
 
 Everyone plays in the same world. What a game doesn't know is shown as the closest thing it has, under its real name: leaf litter is a dead bush on 1.8.
 
-With a small resource pack that your server makes and hands out by itself, players see many newer things as they are: **every newer item on 1.14 and newer**, most that aren't blocks on 1.9 to
+With a small resource pack that your server makes and hands out by itself, players see many newer things as they are: **every newer item on 1.14 and newer**, nearly all on 1.9 to
 1.13.2, and many [newer blocks](docs/BLOCK_LOOKS.md), though few before 1.13. The game asks each player once, and who says no plays on without. On 1.8
 [each player turns it on themselves](plugin/README.md#newer-textures-on-18), because of a bug in that game.
 
@@ -37,16 +37,16 @@ Every version from 1.8 to 26.4.1 joins and plays. How much of 26.4.1 a player on
 | Version | Joins and plays | Blocks | Items | Mobs | Sounds | Use | What works differently |
 |---|:---:|---:|---:|---:|---:|---:|---|
 | 26.4 to 26.4.1 | ✅ | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | 🟩 100 % | Nothing |
-| 26.1 to 26.3 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 96 % | 🟩 93 % | 🟩 99 % | After a restart of the server players have to join again themselves |
-| 1.21.9 to 1.21.11 | ✅ | 🟩 92 % | 🟩 100 % | 🟩 93 % | 🟨 87 % | 🟩 98 % | The same, and the game doesn't show a spear being charged (up to 1.21.10) |
-| 1.21.2 to 1.21.8 | ✅ | 🟨 86 % | 🟩 100 % | 🟩 92 % | 🟨 80 % | 🟩 97 % | The same |
-| 1.19.4 to 1.21.1 | ✅ | 🟨 83 % | 🟩 100 % | 🟨 86 % | 🟧 73 % | 🟩 97 % | The same |
-| 1.19 to 1.19.3 | ✅ | 🟨 79 % | 🟩 100 % | 🟨 80 % | 🟧 66 % | 🟩 96 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
-| 1.17 to 1.18.2 | ✅ | 🟨 80 % | 🟩 100 % | 🟧 73 % | 🟧 61 % | 🟩 95 % | The same |
-| 1.14 to 1.16.5 | ✅ | 🟧 69 % | 🟩 100 % | 🟧 66 % | 🟥 42 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; candles, amethyst and other small blocks break at one click and come back until the server is through |
-| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟧 62 % | 🟧 62 % | 🟥 35 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
-| 1.9 to 1.12.2 | ✅ | 🟥 32 % | 🟧 53 % | 🟧 50 % | 🟥 26 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
-| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
+| 26.1 to 26.3 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 96 % | 🟩 98 % | 🟩 99 % | After a restart of the server players have to join again themselves; with Refract 0.2.0 a brewing stand throws the player out as it opens (1.21.3 to 26.2) |
+| 1.21.9 to 1.21.11 | ✅ | 🟩 99 % | 🟩 100 % | 🟩 93 % | 🟩 97 % | 🟩 98 % | The same, and with Refract 0.2.0 half of the cows, pigs, chickens and cats and most of the young never make a sound but a thump when they are hurt; the game doesn't show a spear being charged (up to 1.21.10) |
+| 1.21.2 to 1.21.8 | ✅ | 🟩 98 % | 🟩 100 % | 🟩 92 % | 🟩 95 % | 🟩 97 % | The same |
+| 1.19.4 to 1.21.1 | ✅ | 🟩 97 % | 🟩 100 % | 🟨 86 % | 🟩 93 % | 🟩 97 % | The same |
+| 1.19 to 1.19.3 | ✅ | 🟩 94 % | 🟩 100 % | 🟨 80 % | 🟩 93 % | 🟩 95 % | The same, and the smithing table opens as a hopper; with Refract 0.2.0 a click goes through leaf litter, torchflower crops and resin clumps (1.19 to 1.19.3); with Refract 0.2.0 holograms of three lines and more lose lines, and figures a plugin shows near them vanish or turn up elsewhere; on a server in online mode nobody sees their chat until the owner sets `enforce-secure-profile=false` (up to 1.19.2) |
+| 1.17 to 1.18.2 | ✅ | 🟩 94 % | 🟩 100 % | 🟧 73 % | 🟨 89 % | 🟩 95 % | The same |
+| 1.14 to 1.16.5 | ✅ | 🟨 88 % | 🟩 100 % | 🟧 66 % | 🟨 82 % | 🟨 89 % | The same, and players see 256 of the world's 384 blocks of height; one click is enough to break candles, amethyst and other small blocks, which are gone when the server is through; with Refract 0.2.0 TNT, creepers and all other explosions make no sound (up to 1.14.4) |
+| 1.13 to 1.13.2 | ✅ | 🟧 64 % | 🟩 99 % | 🟧 62 % | 🟨 79 % | 🟨 86 % | The same, and lanterns are among those small blocks; lecterns, looms, stonecutters, grindstones and cartography tables open as other windows |
+| 1.9 to 1.12.2 | ✅ | 🟥 33 % | 🟩 98 % | 🟧 50 % | 🟧 72 % | 🟨 82 % | The same, and with Refract 0.2.0 a chest with a name, or a title, boss bar or chat line without a colour or style, throws the player out (1.9 to 1.11.2) |
+| 1.8 to 1.8.9 | ✅ | 🟥 27 % | 🟥 32 % | 🟥 43 % | not counted | 🟨 80 % | The same, and with Refract 0.2.0 blocks the player puts down and what they pick up make no sound; the pack is off until the player turns it on; there is no off hand and no attack cooldown to see; a mount shows one rider, and elytra can't be steered |
 
 🟩 90 % or more · 🟨 75 % or more · 🟧 50 % or more · 🟥 less, rounded down. A row has the number of its lowest version. **Use** is how many of all blocks, items and windows work just like on 26.4.1.
 

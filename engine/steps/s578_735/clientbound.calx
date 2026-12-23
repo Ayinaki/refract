@@ -11,7 +11,8 @@ module steps.s578_735.clientbound
 import nbt.tag.{Form, read, write}
 import std.bytes.{find}
 import std.nbt.{Tag}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick}
 import steps.s578_735.store.{ANGRY, FALLING_BLOCK, FIRE_FIRST, FIRE_LAST, FISHING_BOBBER, HOGLIN, Kind, LIGHTNING_BOLT, MENU_ENCHANTMENT, PIGLIN, SPECTRAL_ARROW, STRIDER, Store, TRIDENT, Temper, WOLF, WOLF_ANGER, WOLF_FLAGS, ARROW, BEE, PARROT, attribute, biome, custom_stat, enchantment, has_attribute, is_fire, jumps, menu}
 import steps.s578_735.text
 import types.commands.{StandIn, tree, word}
@@ -208,6 +209,17 @@ impl Handler<Store> for EntityMetadata {
     }
 }
 
+// What an arrow, a trident and a bobber have moves from 8 on.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        return match store.kinds.get(entity) {
+            some(Kind.Arrow) | some(Kind.Trident) | some(Kind.Bobber) => Seen.Full,
+            _ => Seen.Same,
+        }
+    }
+}
+
 /// `statistics` (vanilla `award_stats`): each statistic's block, item, entity type or custom
 /// statistic mapped; the ones 1.15.2 lacks left out.
 pub struct Statistics {}
@@ -338,14 +350,24 @@ impl Handler<Store> for Chunk {
         }
         write(mut ctx.w, Form.Named, some(try heightmaps_spanning(h)))
         if whole {
-            for _ in 0usize..BIOMES {
-                ctx.w.i32(biome(try ctx.r.i32()))
+            // Most cells have the biome of the one before.
+            var (before, shown) = (0, biome(0))
+            var cells = try ctx.r.i32s(BIOMES)
+            for cell in mut cells {
+                if cell != before {
+                    before = cell
+                    shown = biome(cell)
+                }
+                cell = shown
             }
+            ctx.w.i32s(cells)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
-        let fires = try sections_burning(ctx.store.down, mut data, mut out, FIRE_FIRST, FIRE_LAST)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        let fires = try sections_burning(ctx.store.down, mut ctx.r, mut ctx.w, FIRE_FIRST, FIRE_LAST)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         var sent = List<i32>()
         for y in 0..16 {
             if (mask >> y) & 1 == 1 {
@@ -365,9 +387,6 @@ impl Handler<Store> for Chunk {
         } else {
             ctx.store.fires.load_sections(x, z, sent, burning)
         }
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
         // The block entities' data. Only a chunk with a head in it is read.
         let rest = ctx.r.rest()
         if find(rest, "SkullOwner".to_bytes()) == none {

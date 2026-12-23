@@ -467,10 +467,12 @@ fn metadata_loses_what_1_18_2_does_not_have() {
     _ = down(mut t, "spawn_entity", spawn(10, 37, 0.0, 0))
     let goat = down(mut t, "entity_metadata", metadata(10, "1107 01 1207 01 1307 00"))
     assert(goat == [cb("entity_metadata", metadata(10, "1107 01"))], "{goat}")
-    // A frog, a squid in 1.18.2: its variant (17, serializer 20) and tongue target go.
-    _ = down(mut t, "spawn_entity", spawn(11, 32, 0.0, 0))
+    // A frog, a rabbit in 1.18.2: gold (4), as a temperate one is, until the server says that it is another.
+    let spawned = down(mut t, "spawn_entity", spawn(11, 32, 0.0, 0))
+    assert(spawned.len() == 2 and spawned[1] == cb("entity_metadata", metadata(11, "1101 04")), "{spawned}")
+    // A warm one (17, serializer 20) is white, and its tongue target goes.
     let frog = down(mut t, "entity_metadata", metadata(11, "0000 00 1114 01 1211 00"))
-    assert(frog == [cb("entity_metadata", metadata(11, "000000"))], "{frog}")
+    assert(frog == [cb("entity_metadata", metadata(11, "000000 110101"))], "{frog}")
     // Forgotten when removed: entry 18 of a new entity 10 stays.
     var gone = Writer.new()
     gone.varint(1)
@@ -775,6 +777,21 @@ fn a_dig_refused_without_a_word_asks_for_the_block() {
     assert(asked(mut t, "update_time", time()) == [here])
     _ = down(mut t, "block_change", block(1))
     assert(asked(mut t, "update_time", time()) == [])
+}
+
+@test
+fn a_block_that_comes_back_after_a_dig_is_asked_for_with_those_beside_it() {
+    var t = logged_in()
+    let here = Position { x: 8, y: -60, z: 8 }
+    _ = up(mut t, "block_dig", digs(0))
+    _ = up(mut t, "block_dig", digs(2))
+    _ = down(mut t, "block_change", block(1))
+    assert(asked(mut t, "acknowledge_player_digging", number(2)) == [here])
+    // Not one the server has broken.
+    _ = up(mut t, "block_dig", digs(0))
+    _ = up(mut t, "block_dig", digs(2))
+    _ = down(mut t, "block_change", block(0))
+    assert(asked(mut t, "acknowledge_player_digging", number(4)) == [])
 }
 
 // The server's `block_dig` for `digs(action)`.

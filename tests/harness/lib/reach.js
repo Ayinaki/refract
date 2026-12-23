@@ -13,8 +13,10 @@ const DATAGEN = 'tools/datagen/refract_datagen.calx'
 const PLUGIN = 'plugin/refract_plugin.calx'
 const COMPATIBILITY = 'tests/harness/bin/compatibility.js'
 const ITEMS = 'tests/harness/bin/item-table.js'
-// What makes the resource packs, and what of the engine it runs for that.
-const PACKS = ['tools/textures/build.js', 'tools/textures/pack.calx']
+// What makes the resource packs, what of the engine it runs for that, and what compares the sounds with Mojang's lists beside it.
+const PACKS = ['tools/textures/build.js', 'tools/textures/pack.calx', 'tools/textures/sounds.js', 'tools/textures/loudness.js']
+// What runs the engine's tests as one program: all of them, when it isn't the same any more.
+const ENGINE_TESTS = 'tests/harness/bin/engine-tests.js'
 const VERSIONS = 'tests/harness/lib/versions.js'
 // They name every step to look one up by its number, and use none.
 const LISTS_THEM = 'engine/steps/all.calx'
@@ -23,6 +25,9 @@ const LISTS_THEM = 'engine/steps/all.calx'
 export const SWEEPS = ['block-states', 'items', 'texts', 'tags', 'statistics', 'commands', 'entities', 'sounds', 'slowest']
 const sweepFile = (name) => `tests/harness/bin/${name}.js`
 
+// Plugins that a scene asks for beside Refract. real-client.yml and reads.yml build them, and `ci` never does.
+const ONLY_VISITS = /^tests\/harness\/plugins\//
+
 /** Who reads the files of a folder without naming them. */
 const READS = [
   [/^data\/supplement\//, [VERSIONS, 'tests/harness/lib/entity-table.js', 'tools/textures/data.js', 'engine/steps/s778_779/step_test.calx', DATAGEN]],
@@ -30,6 +35,7 @@ const READS = [
   [/^data\/semantics\//, ['tests/harness/lib/semantics.js']],
   [/^tests\/fixtures\//, ['tests/harness/lib/fixtures.js', 'tests/harness/lib/semantic-prelude.js']],
   [/^tests\/harness\/scenes\//, ['tests/harness/bin/real-client.js']],
+  [ONLY_VISITS, ['tests/harness/bin/real-client.js']],
   // `refract_datagen --check` compares what it makes with these.
   [/^(docs\/steps\/(diff|mappings)|engine\/gen|engine\/mappings|tools\/datagen\/mappings)\//, [DATAGEN]],
   [/^plugin\/(plugin\.toml|capabilities\.toml|build\.sh|description\.md)$|^(LICENSE|NOTICE)$/, [PLUGIN]]
@@ -57,11 +63,13 @@ const hasTests = (text) => /^[ \t]*@test(\s|$)/m.test(text)
 const withoutComments = (text) => text.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '').replace(/(^|\s)\/\/.*$/gm, '')
 // Nor does an import in the text of a file that a Calx program writes.
 const withoutTexts = (text) => text.replace(/#"\r?\n[^]*?\n[ \t]*"#/g, '""')
-const named = (text) => new Set([...withoutComments(text).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
+// Nor does a link to a document, in a page that a program writes.
+const withoutLinks = (text) => text.replace(/\[[^\]\n]*\]\([\w./-]+\.md(#[\w-]+)?\)/g, '')
+const named = (text) => new Set([...withoutLinks(withoutComments(text)).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
 
 // One client of each kind, by the way they are spoken to, and how many versions are as quick as that.
-const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
-const QUICK = 16
+export const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
+export const QUICK = 16
 /** Those of `protocols`, oldest first, that stand for the rest: one of each kind, and the newest, which is nearest to the change. */
 export const oneOfEach = (protocols) => protocols.filter((p, i) => KINDS.includes(p) || i === protocols.length - 1)
 
@@ -83,7 +91,12 @@ export function graph (sources) {
       byEnd.set(end, [...byEnd.get(end) ?? [], file])
     }
   }
-  const namesOf = (file, text, wanted = () => true) => { for (const name of named(text)) if (wanted(name)) for (const one of byEnd.get(name) ?? []) uses(file, one) }
+  // Of files that are called the same, a name without a folder is the one beside the program, if there is one: itself, for a program that says how to run it.
+  const meant = (file, name) => {
+    const beside = path.posix.join(path.posix.dirname(file), name)
+    return !name.includes('/') && beside in sources ? [beside] : byEnd.get(name) ?? []
+  }
+  const namesOf = (file, text, wanted = () => true) => { for (const name of named(text)) if (wanted(name)) for (const one of meant(file, name)) uses(file, one) }
 
   for (const [file, text] of Object.entries(sources)) {
     if (text === null || EVERYTHING.test(file) || (ON_GITHUB.test(file) && !isNodeTest(file))) continue
@@ -133,7 +146,7 @@ function closure (from, users, skip = () => false) {
  * Every file the answer of `check` hangs on, itself included: what it uses, and what that uses.
  * With the same contents in all of them it says the same.
  */
-export function needs (check, users) {
+export function needs (check, users, { translator = true } = {}) {
   let used = turned.get(users)
   if (!used) {
     used = {}
@@ -148,7 +161,7 @@ export function needs (check, users) {
   if (inCi(check)) return from(check, () => false)
   // As in `closure`: of a Calx file that a Node program reads, only the text counts. But xlate is run.
   const seen = from(check, inCi)
-  if (seen.has(XLATE)) for (const file of from(XLATE, () => false)) seen.add(file)
+  if (translator && seen.has(XLATE)) for (const file of from(XLATE, () => false)) seen.add(file)
   return seen
 }
 const turned = new WeakMap()
@@ -219,7 +232,7 @@ export function reach (changed, sources) {
   const { ofCi, ofOthers } = githubFiles(sources)
   for (const file of changed) {
     const known = file in sources
-    if (EVERYTHING.test(file) || ofCi.has(file)) why.push(`${file}: decides how the checks run`)
+    if (!ONLY_VISITS.test(file) && (EVERYTHING.test(file) || ofCi.has(file))) why.push(`${file}: decides how the checks run`)
     // The other workflows and what only they use. A Node test that reads one names it.
     else if (known && (ofOthers.has(file) || (ON_GITHUB.test(file) && isNodeTest(file)))) continue
     else if (ON_GITHUB.test(file)) why.push(`${file}: ${known ? 'nothing says who uses it' : 'is gone, and nobody can say who used it'}`)
@@ -240,7 +253,8 @@ export function reach (changed, sources) {
   const itself = closure(changed.filter(f => f in sources), users, (user, used) => used === XLATE)
   const swept = [...SWEEPS.map(sweepFile), ITEMS]
   // Nor does another translator say which versions it treats as before.
-  const translator = closure(changed.filter(f => f in sources && !/^(engine|plugin)\//.test(f)), users).has(XLATE)
+  const around = closure(changed.filter(f => f in sources && !/^(engine|plugin)\//.test(f)), users)
+  const translator = around.has(XLATE)
   const node = files.filter(f => isNodeTest(f) && reached.has(f))
   // Only steps say which clients are far from them. What else a sweep uses can touch all of them.
   const some = newest !== Infinity && !translator && swept.some(f => reached.has(f)) ? named(served.length > QUICK ? oneOfEach(served) : served) : []
@@ -252,7 +266,7 @@ export function reach (changed, sources) {
     }),
     fmt: changed.filter(f => inCi(f) && f in sources),
     calx: entries(files.filter(f => inCi(f) && reached.has(f)), users),
-    tests: files.filter(f => inCi(f) && reached.has(f) && hasTests(sources[f])),
+    tests: files.filter(f => inCi(f) && (reached.has(f) || (f.startsWith('engine/') && around.has(ENGINE_TESTS))) && hasTests(sources[f])),
     sweeps: [...SWEEPS.filter(name => reached.has(sweepFile(name))), ...reached.has(DATAGEN) ? ['refract_datagen'] : []],
     sweepVersions: swept.some(f => itself.has(f)) || translator ? every.map(([, v]) => v) : swept.some(f => reached.has(f)) ? versions : [],
     // The versions a pull request's sweeps look at, `[]` for all of them, and the sweeps that see all anyhow, as they are another program now.

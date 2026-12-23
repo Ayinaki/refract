@@ -1,15 +1,19 @@
 // One version's pack: which looks go on what of its own, and the files that give them those looks.
 import { chooseBlocks, dressBlocks } from './blocks.js'
 import { meta } from './clients.js'
+import { COATS, coated, dressCoats } from './coats.js'
 import { dataFile, itemId, items, stateOf } from './data.js'
 import { FACTS } from './facts/all.mjs'
 import { factsOf } from './facts.js'
-import { Files, text } from './files.js'
-import { dressItems, dressWorn, staysFor } from './items.js'
+import { Files, SINCE, text } from './files.js'
+import { dressItems, dressWorn, restsFor } from './items.js'
 import { fetchJar } from './jar.js'
 import { above, below } from './mappings.js'
 import { ASKS } from './match.js'
 import { FLAT, dressStones, oldStates } from './old.js'
+
+// The first protocol (1.17) whose client learns from the server which tools dig a block.
+const TAGGED = 755
 
 /** The first protocol whose models can go by how worn an item is. */
 export const WORN = 107
@@ -73,6 +77,21 @@ export async function make (entry, world, minecraftData) {
   const client = await fetchJar(version)
   const files = new Files(newest, client, protocol)
   files.put('pack.mcmeta', text(meta(format)))
+  const flat = protocol < FLAT
+  const list = entry.blocks && !flat && dataFile(minecraftData, version, 'blocks')
+  const up = above(protocol)
+  const chosen = entry.blocks && chooseBlocks({
+    ...world,
+    newest: world,
+    client: { jar: client, facts: !flat && factsOf(FACTS, version, client, protocol >= TAGGED ? world.facts : null) },
+    list,
+    old: flat && oldStates(FACTS, version, { up, next: await flattened(minecraftData) }),
+    protocol,
+    down: below(protocol),
+    up
+  })
+  const coats = protocol >= COATS && chosen ? coated({ newest, client, left: chosen.left, under: id => chosen.states[below(protocol)[id]] }).coats : []
+  const laid = coats.length ? dressCoats(files, coats) : null
   let looks = []
   let lacks = 0
   let bases = []
@@ -83,35 +102,23 @@ export async function make (entry, world, minecraftData) {
     const missing = protocol >= 477 ? missingItems(protocol, names) : lackedWorn(protocol)
     lacks = missing.length
     const named = name => names.get(down[itemId(name)])
-    if (protocol >= 477) looks = dressItems(files, missing, named)
+    if (protocol >= 477) looks = dressItems(files, missing, named, laid?.numbers)
     else {
       const lasts = new Map(list.map(i => [i.name, i.maxDurability ?? 0]))
       ;({ looks, bases } = dressWorn(files, missing, named, name => lasts.get(named(name)), items))
     }
   }
-  const flat = protocol < FLAT
-  const list = entry.blocks && !flat && dataFile(minecraftData, version, 'blocks')
-  const up = above(protocol)
-  const chosen = entry.blocks && chooseBlocks({
-    ...world,
-    newest: world,
-    client: { jar: client, facts: !flat && factsOf(FACTS, version, client) },
-    list,
-    old: flat && oldStates(FACTS, version, { up, next: await flattened(minecraftData) }),
-    protocol,
-    down: below(protocol),
-    up
-  })
   if (chosen) dressBlocks(files, chosen.shown)
   // Among those told apart by their wear these have no number: they go as another item, and that is all.
   const stones = chosen && flat ? dressStones(files, chosen.shown, new Set(looks.map(i => i.name))) : []
   looks.push(...stones.map(({ name, as }) => ({ id: itemId(name), name, as, look: 0, uses: 0 })))
   if (!looks.length && !chosen?.shown.length) return null
+  if (protocol < SINCE.sky) files.clearSky()
   // On 1.8 an item gets no look of its own, only its block's, and up to 1.13.2 only some do. What an older one of
   // these games lacks besides, such as 1.11's iron nugget, stays its stand-in there. All that stack go as the same sword
   // whatever their stand-in is, which on 1.11 is a gold nugget for a copper one.
   const dressed = new Set(looks.map(i => i.id))
-  const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, staysFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
+  const worn = p => lackedWorn(p).filter(i => dressed.has(i.id)).map(i => [i.id, restsFor(i, items) ?? (items.get(i.name).stackSize > 1 || i.base)])
   const table = (p, registry) => registry === 'block_state' || protocol >= 477 ? below(p, registry) : worn(p)
   for (const registry of [...(protocol < WORN ? [] : ['item']), ...(chosen ? ['block_state'] : [])]) {
     const own = table(protocol, registry).join()
@@ -131,6 +138,7 @@ export async function make (entry, world, minecraftData) {
     swaps: stones.length / 2,
     list,
     chosen,
+    coats: laid && { all: coats, items: laid.items, patterns: laid.patterns, blocks: laid.blocks, models: laid.models.length },
     states: runs(pairs, id => stateOf(id)[0]),
     turns: chosen && protocol < ASKS ? turning(chosen, pairs, below(protocol)) : []
   }

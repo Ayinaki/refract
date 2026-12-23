@@ -20,9 +20,10 @@ on:
   workflow_call:
   workflow_dispatch:
 
-# A new push to a pull request replaces the run in progress; runs on main always finish.
+# A new push to a pull request replaces the run in progress. On main a run that has begun always finishes, and of those that wait only
+# the newest stays: it runs what has changed since all was green, so it sees what the others would have.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.event_name == 'push' && 'main' || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -50,6 +51,7 @@ jobs:
       calx: ${{ steps.plan.outputs.calx }}
       fmt: ${{ steps.plan.outputs.fmt }}
       test: ${{ steps.plan.outputs.test }}
+      together: ${{ steps.plan.outputs.together }}
       tests: ${{ steps.plan.outputs.tests }}
       plugin: ${{ steps.plan.outputs.plugin }}
       sweeps: ${{ steps.plan.outputs.sweeps }}
@@ -108,7 +110,8 @@ jobs:
         run: bash .github/scripts/calx-ci.sh fmt
 
   # Each file with @test functions, from the repository's root, which is where the tests that read a file expect to be
-  # run. Windows compiles slower, so it gets more machines (ci-plan.mjs).
+  # run. Windows compiles slower, so it gets more machines (ci-plan.mjs). In a pull request the engine's are one program,
+  # which one machine of each system runs: docs/dev/CI.md, "The engine's tests as one program".
   test:
     name: Calx test (${{ matrix.os }}, ${{ matrix.part }})
     needs: reach
@@ -128,7 +131,12 @@ jobs:
         id: calx
         with:
           builds: tests ${{ matrix.builds }}
+      - name: The engine's tests as one program
+        if: needs.reach.outputs.together != '[]'
+        env: { FILES: "${{ join(fromJSON(needs.reach.outputs.together), ' ') }}" }
+        run: node tests/harness/bin/engine-tests.js --confirm $FILES
       - name: calx test
+        if: ${{ !cancelled() && needs.reach.outputs.tests != '[]' }}
         env: { ONLY: "${{ join(fromJSON(needs.reach.outputs.tests), ' ') }}" }
         run: bash .github/scripts/calx-ci.sh test ${{ matrix.part }}
 
@@ -170,7 +178,7 @@ jobs:
         run: |
           bash plugin/get-sdk.sh
           cd plugin
-          calx build --plugin --plugin-interrupt --release refract_plugin.calx
+          calx build --plugin --plugin-interrupt --release --cpu x86-64-v2 refract_plugin.calx
 
       - name: Leave out what Calx hasn't used for longest
         if: github.event_name == 'push' && steps.calx.outputs.hit != 'true'
@@ -340,7 +348,8 @@ jobs:
           FILES: ${{ join(fromJSON(needs.reach.outputs.node), ' ') }}
         run: |
           read -ra files <<< "$FILES"
-          node --test "${files[@]}"
+          # Without that, a file whose test fails before it has closed its server never ends.
+          node --import ./tests/harness/lib/ends.js --test "${files[@]}"
 
       - name: Check the compatibility chart and publish the protocol table
         if: ${{ !cancelled() && needs.reach.outputs.docs == 'true' }}

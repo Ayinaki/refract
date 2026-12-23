@@ -1,10 +1,11 @@
 // The blocks of one version's pack: which states they go on, and the files that give those their looks.
 import { carriers, idle } from './carriers.js'
 import { stateOf } from './data.js'
+import { fewer, least } from './fewer.js'
 import { bare, lastOf, resolve, text, tint } from './files.js'
-import { match, prepare } from './match.js'
+import { OWN, match, prepare } from './match.js'
 import { FLAT, joined, oldCarriers, partsOfLine, upright } from './old.js'
-import { drawer, drawings, holed, locks } from './states.js'
+import { applies, drawer, drawings, holed, locks } from './states.js'
 import { COLORS, tintOf } from './tint.js'
 import { inOrder, wanted } from './wanted.js'
 
@@ -28,14 +29,14 @@ export function chooseBlocks ({ newest, client, list, old, protocol, down, up, o
   const usable = old ? spare : spare.filter(s => down[up[s.id]] === s.id && down[up[s.to]] === s.to)
   const now = look => states[down[look.states[0]]]
   const lacks = wanted(newest.jar, newest.facts, down, up, idle).map(prepare)
-  const missing = old ? inOrder(lacks.map(upright), often, true) : inOrder(lacks, often)
+  const missing = old ? inOrder(lacks.map(upright), often, true) : inOrder(lacks, often, false, protocol >= OWN ? needs : undefined)
   const right = alreadyRight(newest.jar, client.jar, now, up)
   for (const b of missing) {
     if (b.looks.every(l => right(b, l))) b.why = 'same'
     else if (!b.why && b.looks.some(l => !reads(newest.jar, l, protocol))) b.why = 'unread'
   }
   const found = match(missing, usable, now, protocol)
-  return { ...found, spare: usable, states, missing, pairs: pairsOf(found.shown, down, up) }
+  return { ...found, spare: usable, states, missing, pairs: pairsOf([...found.shown, { looks: found.doubles }], down, up) }
 }
 
 // Whether a look is what the client draws of the stand-in anyway: a cauldron of water where water has no
@@ -76,6 +77,9 @@ function pairsOf (shown, down, up) {
   }
   return [...map].sort((a, b) => a[0] - b[0])
 }
+
+// One that may show fewer looks counts those, and any other all that act or look unlike.
+const needs = block => fewer(block).length ? least(block) : block.looks.length
 
 const keyOf = props => Object.entries(props).map(p => p.join('=')).join(',')
 
@@ -121,8 +125,24 @@ function stateFile (files, name, said) {
   }
   if (!multipart.length) return { variants }
   const file = files.client.json(`blockstates/${name}.json`)
-  if (!file.variants) throw new Error(`${name} is made of parts already`)
+  if (!file.variants) return { ...(Object.keys(variants).length && { variants }), multipart: [...partsLeft(file.multipart, states.map(([c]) => c)), ...multipart] }
   return { variants: { ...others(file.variants, states.map(([c]) => c)), ...variants }, multipart }
+}
+
+/** The client's own `parts` of a block that is made of them already, as fire is, for all states but those in `taken`. */
+export function partsLeft (parts, taken) {
+  const busy = new Set(taken.map(c => keyOf(c.props)))
+  const [{ all, free: [key] }] = taken
+  const its = new Set(taken.map(c => c.props[key]))
+  const rest = [...new Set(all.map(p => p[key]))].filter(v => !its.has(v)).join('|')
+  // A condition that says yes to a taken one says it for the other values of what doesn't show, and for each state left.
+  const legs = leg => !taken.some(c => applies(c.props, leg))
+    ? [leg]
+    : [{ ...leg, [key]: rest }, ...all.filter(p => its.has(p[key]) && !busy.has(keyOf(p)) && applies(p, leg))]
+  return parts.map(({ when = {}, apply }) => {
+    const all = (when.OR ?? [when]).flatMap(legs)
+    return { when: all.length > 1 ? { OR: all } : all[0], apply }
+  })
 }
 
 // Up to 1.12.2 a blockstates file leaves out that its models are in the folder `block`.

@@ -45,6 +45,7 @@ import types.ids.{Ids, by_name}
 import types.parts.{Parts}
 import types.patch.{CUSTOM_DATA, ITEM_NAME, Patch}
 import types.substitute.{checked}
+import textures.trims.{COPPER, copper_trim, is_copper}
 import types.text.{copy_down, copy_nbt_down}
 import types.modifier.{id_for, uuid_for}
 import wire.{MAX_STRING, Reader, Writer, from_hex, to_hex}
@@ -794,6 +795,9 @@ impl Items {
     // nothing (`Consumables.defaultFood`: the `eat` animation, `entity.generic.eat`, particles),
     // and each effect an `apply_effects` of its own with its probability. Removing `food` also
     // removes `consumable`, and removing `fire_resistant` removes `damage_resistant`.
+    //
+    // 1.21.1 has no `equippable`. One that says copper becomes a trim that looks like it (`textures.trims`), if the
+    // stack says nothing of a trim itself. Going up that trim is left out.
     fn patch_across_1_21_2(self, r: mut Reader, depth: i32) -> Patch ! Error {
         let going_down = before_1_21_2(self.ids.to)
         let added = try r.count(MAX_LIST)
@@ -804,10 +808,20 @@ impl Items {
         var remainder: List<u8>? = none
         var effects = Writer.new()
         var effect_count = 0
+        var (copper, trimmed) = (false, false)
         for _ in 0usize..added {
             let kind = try r.varint()
             let c = try self.canon(kind)
-            if going_down and c == FOOD {
+            trimmed = trimmed or c == TRIM
+            if going_down and c == EQUIPPABLE {
+                var scrap = Writer.new()
+                _ = try r.varint()
+                try self.sound(mut r, mut scrap)
+                if try r.present() { copper = (try r.string(MAX_STRING)) == COPPER }
+                if try r.present() { _ = try r.string(MAX_STRING) }
+                if try r.present() { try self.id_set(mut r, mut scrap, SetOf.Entities) }
+                try r.copy_to(mut scrap, 3usize)
+            } else if going_down and c == FOOD {
                 var f = Writer.new()
                 _ = try varint(mut r, mut f)
                 try r.copy_to(mut f, 5usize)
@@ -891,7 +905,7 @@ impl Items {
                 var one = Writer.new()
                 let wrote = try self.component(c, mut r, mut one, depth)
                 let to = self.kinds_out[usize.wrap(c)]
-                if wrote and to >= 0 {
+                if wrote and to >= 0 and (going_down or c != TRIM or not (try is_copper_trim(one))) {
                     patch.add(c, to, one)
                 }
             }
@@ -921,8 +935,10 @@ impl Items {
                 if not going_down and c == FOOD {
                     patch.remove(CONSUMABLE, self.kinds_out[usize.wrap(CONSUMABLE)])
                 }
+                trimmed = trimmed or c == TRIM
             }
         }
+        if copper and not trimmed { patch.add(TRIM, self.kinds_out[usize.wrap(TRIM)], copper_trim()) }
         return patch
     }
 
@@ -1832,7 +1848,7 @@ impl Items {
             // `DyedItemColor`: the colour, then the tooltip flag.
             DYED_COLOR => try r.copy_to(mut w, 5usize),
             // `ItemEnchantments`: enchantment and level pairs, then the tooltip flag. One the
-            // destination doesn't get is left out.
+            // destination doesn't get is left out, and so is one of level 0, which 1.21.2 and later refuse.
             ENCHANTMENTS | STORED_ENCHANTMENTS => {
                 let n = try r.count(MAX_LIST)
                 var body = Writer.new()
@@ -1840,7 +1856,8 @@ impl Items {
                 for _ in 0usize..n {
                     let enchantment = try self.ids.enchantment(try r.varint())
                     let level = try r.varint()
-                    if let e = enchantment {
+                    let e = enchantment else continue
+                    if level > 0 or before_1_21_2(self.ids.to) {
                         body.varint(e)
                         body.varint(level)
                         kept += 1
@@ -1923,7 +1940,7 @@ impl Items {
                 try r.copy_to(mut w, 1usize)
             },
             // `instrument` is a plain holder before 1.21.5, with no name form.
-            INSTRUMENT => _ = try self.holder(mut r, mut w, Inline.Instrument),
+            INSTRUMENT => return some(try self.holder(mut r, mut w, Inline.Instrument)),
             // `JukeboxPlayable`: holder or name, then the tooltip flag.
             JUKEBOX_PLAYABLE => {
                 let kept = try self.holder_or_name(mut r, mut w, Inline.Song)
@@ -2167,7 +2184,17 @@ impl Items {
                 Inline.Instrument => try self.ids.instrument(v - 1),
                 _ => some(v - 1),
             }
-            let id = to else return false
+            let id = to else {
+                if what == Inline.Instrument and usize.wrap(v - 1) < self.ids.maps.value.own_instruments.len() {
+                    let whole = self.ids.maps.value.own_instruments[usize.wrap(v - 1)].copy()
+                    if whole.len() > 0usize {
+                        w.varint(0)
+                        w.raw(whole)
+                        return true
+                    }
+                }
+                return false
+            }
             w.varint(id + 1)
             return true
         }
@@ -2186,14 +2213,14 @@ impl Items {
                     return true
                 }
                 try r.copy_to(mut w, 8usize)
-                // 26.3 adds `durability_damage` after the range (26.3 jar).
+                // 26.3 adds `durability_damage` after the range, which is 0 where a pack doesn't say (`Instrument.CODEC`, 26.3 jar).
                 if self.ids.from >= 777 {
                     let damage = try r.varint()
                     if self.ids.to >= 777 {
                         w.varint(damage)
                     }
                 } else if self.ids.to >= 777 {
-                    fail "an inline instrument has no durability damage for protocol {self.ids.to}"
+                    w.varint(0)
                 }
                 try self.text(mut r, mut w)
             },
@@ -2735,6 +2762,23 @@ fn run(items: Items, hex: String, how: i32) -> String ! Error {
     return to_hex(w.into_bytes())
 }
 
+// Whether the `trim` in `body`, as 1.21.3 has it, is that of copper armor.
+fn is_copper_trim(body: Writer) -> bool ! Error {
+    var bytes = List<u8>()
+    body.append_to(mut bytes)
+    var r = Reader.new(bytes)
+    if (try r.varint()) != 0 { return false }
+    var scrap = Writer.new()
+    _ = try r.string(MAX_STRING)
+    _ = try r.varint()
+    _ = try r.f32()
+    for _ in 0usize..(try r.count(MAX_LIST)) {
+        for _ in 0..2 { _ = try r.string(MAX_STRING) }
+    }
+    try nbt(mut r, mut scrap)
+    return (try r.varint()) == 0 and is_copper(try r.string(MAX_STRING))
+}
+
 @test
 fn a_plain_slot_gets_its_item_mapped() ! Error {
     // 3 poppies, no components.
@@ -2850,7 +2894,7 @@ fn sulfur_cube_content_goes_and_later_components_move_down() ! Error {
 fn modifiers_of_attributes_the_client_lacks_are_left_out() ! Error {
     var ids = try Ids.between(776, 775)
     // Attribute 0 goes nowhere, 1 becomes 0.
-    ids.attributes = some(IdMap { map: [-1, 0], dst_len: 1usize })
+    ids.maps.value.attributes = some(IdMap { map: [-1, 0], dst_len: 1usize })
     let items = Items.new(ids)!
     // attribute_modifiers (16): [attribute 0, "a:b", 1.0, add value, any slot, default display;
     // attribute 1, the same].
@@ -2861,7 +2905,7 @@ fn modifiers_of_attributes_the_client_lacks_are_left_out() ! Error {
 @test
 fn block_entity_data_of_a_type_the_client_lacks_is_left_out() ! Error {
     var ids = try Ids.between(776, 775)
-    ids.block_entities = some(IdMap { map: [0, -1], dst_len: 1usize })
+    ids.maps.value.block_entities = some(IdMap { map: [0, -1], dst_len: 1usize })
     let items = Items.new(ids)!
     // block_entity_data (60): type 1, empty compound.
     assert((try run(items, "010101003c010a00", 0)) == "01010000")
@@ -2897,6 +2941,26 @@ fn teleport_randomly_loses_its_particle_flag() ! Error {
 }
 
 @test
+fn an_enchantment_of_level_0_stays_behind_going_up_to_1_21_2() ! Error {
+    // enchantments (9 in 1.21.1, 10 in 1.21.3): 1 at level 3 and 2 at level 0, shown.
+    let items = try Items.new(try Ids.between(767, 768))
+    assert((try run(items, "0101010009020103020001", 0)) == "010101000a01010301")
+}
+
+@test
+fn a_melody_written_out_gets_no_durability_damage_going_up() ! Error {
+    // Sound 1, 7 seconds, range 64, in 26.3 a durability damage, then the text "a".
+    let lower = "000240e000004280000008000161"
+    let higher = "000240e00000428000000008000161"
+    for (from, to, given, wanted) in [(776, 777, lower, higher), (777, 776, higher, lower)] {
+        var r = Reader.new(from_hex(String(given)))
+        var w = Writer.new()
+        assert(try (try Items.new(try Ids.between(from, to))).holder(mut r, mut w, Inline.Instrument))
+        assert(to_hex(w.into_bytes()) == wanted and r.left() == 0usize)
+    }
+}
+
+@test
 fn an_inline_trim_material_turns_its_palette_into_an_asset_suffix() ! Error {
     let items = Items.new(try Ids.between(777, 776))!
     // Inline (0): palette "minecraft:trim/copper", description the string tag "a".
@@ -2927,8 +2991,8 @@ fn slots_of_1_21_8_go_down_to_1_21_6() ! Error {
 @test
 fn paintings_and_songs_follow_the_maps_a_step_sets() ! Error {
     var items = Items.new(try Ids.between(772, 771))!
-    items.ids.songs = some(by_name("a b c".split(" "), "a c".split(" ")))
-    items.ids.paintings = some(by_name("a b c".split(" "), "a c".split(" ")))
+    items.ids.maps.value.songs = some(by_name("a b c".split(" "), "a c".split(" ")))
+    items.ids.maps.value.paintings = some(by_name("a b c".split(" "), "a c".split(" ")))
     // jukebox_playable (55), by ID: song c (2, sent as 3) is 1; song b has no counterpart, so the
     // component is left out.
     assert((try run(items, "01010100370103", 0)) == "01010100370102")
@@ -2985,9 +3049,9 @@ fn across(from: i32, to: i32) -> Items ! Error {
             map.push(if i >= 40 { i + 1 } else { i })
         }
     }
-    ids.block_entities = some(IdMap { map: map, dst_len: if from == 773 { 47usize } else { 49usize } })
-    ids.entity_names = some(entities)
-    ids.block_entity_names = some(blocks)
+    ids.maps.value.block_entities = some(IdMap { map: map, dst_len: if from == 773 { 47usize } else { 49usize } })
+    ids.maps.value.entity_names = some(entities)
+    ids.maps.value.block_entity_names = some(blocks)
     return try Items.new(ids)
 }
 
@@ -3040,12 +3104,12 @@ fn components_of_1_21_11_go_down_to_1_21_10() ! Error {
     for i in 0..23 {
         enchantments.push(if i < 21 { i } else if i == 21 { -1 } else { i - 1 })
     }
-    ids.enchantments = some(IdMap { map: enchantments, dst_len: 22usize })
+    ids.maps.value.enchantments = some(IdMap { map: enchantments, dst_len: 22usize })
     var effects = List<i32>()
     for i in 0..40 {
         effects.push(if i == 39 { 12 } else { i })
     }
-    ids.effects = some(IdMap { map: effects, dst_len: 39usize })
+    ids.maps.value.effects = some(IdMap { map: effects, dst_len: 39usize })
     let items = try Items.new(ids)
     // Stone: enchantments (13 → 10) lunge I and 22 II, use_effects (5) dropped.
     assert((try run(items, "010102000d02150116020501013e4ccccd", 0)) == "010101000a011502")
@@ -3249,7 +3313,7 @@ fn potion_names_and_instruments_cross_1_21_2() ! Error {
     assert((try run(up_767(), inline_767, 0)) == inline_768)
     // By ID through the instrument map a step sets: 1.21.3's admire (0) is 1.21.1's 4.
     var ids = try Ids.between(768, 767)
-    ids.instruments = some(IdMap { map: [4, 5, 7, 3, 0, 2, 1, 6], dst_len: 8usize })
+    ids.maps.value.instruments = some(IdMap { map: [4, 5, 7, 3, 0, 2, 1, 6], dst_len: 8usize })
     let items = try Items.new(ids)
     assert((try run(items, "010101003201", 0)) == "010101002805")
 }

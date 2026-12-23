@@ -5,17 +5,23 @@
 module steps.s758_759.clientbound
 
 import nbt.tag.{Form, copy, skip}
-import step.{Ctx, Handler}
+import session.{Seen}
+import step.{Ctx, Handler, Quick, Through}
 import steps.s758_759.serverbound.{finish}
-import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Painting, Store, TADPOLE, WARDEN, not_living, old_block_entity, old_game_event, old_painting}
+import steps.s758_759.store.{ALLAY, BOAT, BOAT_WOOD, CHEST_BOAT, ENCHANTMENT_MENU, FALLING_BLOCK, FROG, GOAT, JUNGLE_WOOD, Kind, MANGROVE_WOOD, PAINTING, Painting, RABBIT_COLOUR, Store, TADPOLE, WARDEN, not_living, old_block_entity, old_game_event, old_painting, rabbit}
 import types.chunk.{sections_counted}
+import types.column.{Column}
 import types.stats
 import types.substitute.{note}
 import types.v119
 import types.tags.{members, restore}
 import wire.{MAX_STRING, Position, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
+
+// The block state of air, in every version.
+const AIR: i32 = 0
 
 /// `world_event` types whose data is a registry ID: 2001 (block broken) a block state, 1010
 /// (a jukebox starts a record) the record's item (`LevelRenderer.levelEvent`, both jars).
@@ -123,6 +129,16 @@ impl Handler<Store> for SpawnEntity {
         w.u8(head)
         w.raw(velocity)
         ctx.to_client("spawn_entity_living", w)
+        if kind == FROG {
+            // The server says nothing of a temperate one, and a rabbit it says nothing of is brown.
+            var looks = Writer.new()
+            looks.varint(id)
+            looks.u8(RABBIT_COLOUR)
+            looks.varint(v119.S_INT)
+            looks.varint(rabbit(0))
+            looks.u8(v119.END)
+            ctx.to_client("entity_metadata", looks)
+        }
     }
 }
 
@@ -140,7 +156,16 @@ impl Handler<Store> for RemoveEntities {
     }
 }
 
-/// `rel_entity_move` and `entity_move_look`: not for a painting (`Painting`).
+/// Whatever moves or turns an entity is as it was, but for a painting (`Painting`).
+pub struct Moved {}
+
+impl Quick<Store> for Moved {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        return if hung(store, try r.varint()) == none { Seen.Same } else { Seen.Full }
+    }
+}
+
+/// `rel_entity_move` and `entity_move_look`: not for a painting.
 pub struct StepBy {}
 
 impl Handler<Store> for StepBy {
@@ -265,6 +290,12 @@ impl Handler<Store> for EntityMetadata {
                 variant = some(old_painting(try ctx.r.varint()))
                 continue
             }
+            if stand_in and entry.serializer == v119.S_FROG_VARIANT {
+                w.u8(RABBIT_COLOUR)
+                w.varint(v119.S_INT)
+                w.varint(rabbit(try ctx.r.varint()))
+                continue
+            }
             let to = if entry.serializer == v119.S_CAT_VARIANT { some(v119.S_INT) } else { v119.serializer_in(758, entry.serializer) }
             let dropped = (stand_in and entry.index > MOB_LAST) or (goat and (entry.index == GOAT_LEFT_HORN or entry.index == GOAT_RIGHT_HORN))
             if to == none or dropped {
@@ -291,6 +322,17 @@ impl Handler<Store> for EntityMetadata {
             ctx.store.kinds.insert(entity, Kind.Painting(p))
         }
         ctx.to_client("entity_metadata", w)
+    }
+}
+
+// A painting is hung when its metadata comes.
+impl Quick<Store> for EntityMetadata {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let entity = try r.varint()
+        if let kind = store.kinds.find(entity) {
+            if let Kind.Painting(_) = kind { return Seen.Full }
+        }
+        return Seen.Same
     }
 }
 
@@ -415,7 +457,10 @@ impl Handler<Store> for BlockChangedAck {
             w.i64(kept.at)
             w.varint(try ctx.store.down.state(kept.state))
             ctx.to_client("block_change", w)
+            // The client has parted the blocks beside it from the one that is still there. The host tells it of those as well.
+            if kept.state != AIR { ctx.ask_block(Position.unpack_xzy(kept.at)) }
         }
+        for at in ctx.store.digs.parted() { ctx.ask_block(Position.unpack_xzy(at)) }
     }
 }
 
@@ -478,31 +523,49 @@ impl Handler<Store> for Chunk {
         ctx.w.i32(z)
         try nbt(mut ctx.r, mut ctx.w)
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
-        try sections_counted(ctx.store.down, mut data, mut out, ctx.store.sections)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections_counted(ctx.store.down, mut ctx.r, mut ctx.w, ctx.store.sections)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         let n = try ctx.r.count(MAX_LIST)
-        var kept = 0
-        var entities = Writer.new()
-        for _ in 0usize..n {
-            // Packed X and Z, Y, type, data.
-            let at = try ctx.r.bytes(3usize)
-            let kind = old_block_entity(try ctx.r.varint())
-            if let k = kind {
-                entities.raw(at)
-                entities.varint(k)
-                try nbt(mut ctx.r, mut entities)
-                kept += 1
-            } else {
-                try skip(mut ctx.r, Form.Named)
-            }
-        }
-        ctx.w.varint(kept)
-        ctx.w.raw(entities.into_bytes())
+        var written = Writer.new()
+        ctx.w.varint(try entities(n, mut ctx.r, mut written))
+        ctx.w.raw(written.into_bytes())
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+// Copies the `n` block entities of a chunk that 1.18.2 has too, and gives how many those are.
+fn entities(n: usize, r: mut Reader, w: mut Writer) -> i32 ! Error {
+    var kept = 0
+    for _ in 0usize..n {
+        // Packed X and Z, Y, type, data.
+        let at = try r.bytes(3usize)
+        let kind = old_block_entity(try r.varint())
+        if let k = kind {
+            w.raw(at)
+            w.varint(k)
+            try nbt(mut r, mut w)
+            kept += 1
+        } else {
+            try skip(mut r, Form.Named)
+        }
+    }
+    return kept
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if store.sections >= 0 and usize.wrap(store.sections) != column.sections.len() { return false }
+        store.digs.chunk(column.x, column.z)
+        if not column.map_states(store.down.maps.value.states) { return false }
+        if column.count > 0 {
+            var w = Writer.new()
+            column.count = try entities(usize.wrap(column.count), mut column.entities, mut w)
+            column.entities = Reader.new(w.into_bytes())
+        }
+        return true
     }
 }
 

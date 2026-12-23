@@ -18,7 +18,7 @@ export const SEEN = {
   shows: {
     'AreaEffectCloud.particle': 'particle', 'AreaEffectCloud.radius': 'size', 'Arrow.effect_color': 'colour of its effect', 'Cushion.color': 'colour',
     'Display$BlockDisplay.block_state': 'block', 'Display$ItemDisplay.item_stack': 'item', 'Display$TextDisplay.text': 'text', 'EyeOfEnder.item_stack': 'item',
-    'Fireball.item_stack': 'item', 'OminousItemSpawner.item': 'item', 'PrimedTnt.block_state': 'block', 'ThrowableItemProjectile.item_stack': 'item', 'ThrownTrident.foil': 'glint'
+    'Fireball.item_stack': 'item', 'Mannequin.description': 'line below its name', 'OminousItemSpawner.item': 'item', 'PrimedTnt.block_state': 'block', 'ThrowableItemProjectile.item_stack': 'item', 'ThrownTrident.foil': 'glint'
   },
   does: {
     'AbstractBoat.bubble_time': 'shaking over bubbles', 'Allay.dancing': 'dancing', 'Armadillo.armadillo_state': 'rolling up', 'Axolotl.playing_dead': 'playing dead',
@@ -40,7 +40,7 @@ export const SEEN = {
 export const KNOWN = [
   { type: /^(fishing_bobber|lightning_bolt)$/, clients: [47, 490], why: 'The jars before 1.14.4 have no register that ties these two to a class, so the tables have no data to compare with.' },
   { about: /^Allay\.(dancing|can_duplicate)$/, clients: [759, 759], why: 'The 1.19 allay lacks both, and a client up to 1.20.4 skips an index its entity does not have (`SynchedEntityData.assignValues`).' },
-  { about: /^ThrowableItemProjectile\.item_stack$/, clients: [107, 110], why: 'As the servers of 1.9 did. The client skips the index and takes the colour from the item in the spawn.' },
+  { about: /^(ThrowableItemProjectile\.item_stack|ItemEntity\.item|Display\$BlockDisplay\.block_state)$/, clients: [107, 110], why: 'A thrown potion and a dropped item share a class for their item there, so each has it at 5 or at 6, whichever the game saw first. Both get it at both, and the client skips the index it lacks.' },
 ]
 
 /** What a player does see, though not by the entity's data, which is all the table looks at. `clients` are the first and last it is so on, if not all. */
@@ -49,7 +49,9 @@ export const ELSEWHERE = [
   { type: 'happy_ghast', field: 'AgeableMob.baby' },
   // `engine/steps/s767_768/sizes.calx`: the attribute `scale`, which came with 1.20.5.
   ...['dolphin', 'squid', 'glow_squid'].map(type => ({ type, field: 'AgeableMob.baby', clients: [766, 767] })),
-  { type: 'salmon', field: 'Salmon.type', clients: [766, 767] }
+  { type: 'salmon', field: 'Salmon.type', clients: [766, 767] },
+  // `engine/steps/s772_773/figures.calx`: the entry in the list of players, from where these take the skin of the player they show.
+  { type: 'mannequin', field: 'Mannequin.profile' }
 ]
 
 /** Fields that change nothing a player sees, or only on a client that has them. */
@@ -58,7 +60,7 @@ export const UNSEEN = [
   /^AbstractBoat\.paddle_/, /^AbstractNautilus\.dash$/, /^AbstractVillager\.unhappy_counter$/, /^Allay\.can_duplicate$/, /^AreaEffectCloud\.waiting$/, /^Avatar\./,
   /^Bee\.anger_end_time$/, /^Creaking\.(can_move|home_pos)$/, /^Display\./, /^Dolphin\./, /^EndCrystal\.show_bottom$/, /^Enderman\.stared_at$/, /^Entity\./, /^ExperienceOrb\.value$/,
   /^FallingBlockEntity\.start_pos$/, /^FireworkRocketEntity\.(attached_to_target|shot_at_angle)$/, /^FishingHook\.biting$/, /^Fox\.trusted_id_/, /^Goat\.is_screaming_goat$/,
-  /^HangingEntity\.direction$/, /^HappyGhast\./, /^Interaction\./, /^LivingEntity\./, /^Llama\.strength$/, /^Mannequin\.(description|immovable)$/, /^Ocelot\.trusting$/,
+  /^HangingEntity\.direction$/, /^HappyGhast\./, /^Interaction\./, /^LivingEntity\./, /^Llama\.strength$/, /^Mannequin\.immovable$/, /^Ocelot\.trusting$/,
   /^Pig\.boost_time$/, /^Player\./, /^Skeleton\.stray_conversion$/, /^Sniffer\.drop_seed_at_tick$/, /^SnowGolem\.pumpkin$/, /^Strider\.boost_time$/, /^SulfurCube\.max_fuse$/,
   /^TamableAnimal\.owneruuid$/, /^ThrownTrident\.loyalty$/, /^Turtle\./, /^Display\$/
 ]
@@ -107,6 +109,18 @@ export const MADE = {
   ]
 }
 
+/**
+ * Entities a client shows larger or smaller than their type is, as `[width, height]`: by the `value` of a `field`, or
+ * by what the steps say beside the data, for the clients `from` up to before `to`. The old games' sizes are read in their jars.
+ */
+export const SIZES = [
+  { as: 'skeleton', field: 'Skeleton.skeleton_type', value: 1, to: 107, size: [0.72, 2.535] },
+  { as: 'skeleton', field: 'Skeleton.skeleton_type', value: 1, from: 107, to: 315, size: [0.7, 2.4] },
+  { as: 'magma_cube', field: 'Slime.size', value: 2, to: 107, size: [1.02, 1.02] },
+  // `engine/steps/s772_773/golems.calx`: the attribute `scale`, which came with 1.20.5.
+  { type: 'copper_golem', as: 'iron_golem', from: 766, to: 773, size: [0.51, 0.98] }
+]
+
 const HUMANS = list('armor_stand bogged drowned frostbite giant husk mannequin parched piglin piglin_brute player skeleton stray wither_skeleton zombie zombie_villager zombified_piglin')
 /** What a player can see on the entities of the newest version, by the slots of `entity_equipment`. */
 export const WEARS = Object.fromEntries([
@@ -121,6 +135,7 @@ export const WEARS = Object.fromEntries([
 export const DRAWN = {
   ...WEARS,
   zombie_pigman: ['hand', 'armor'],
+  vex: ['hand'],
   // An older horse has its saddle and armour in its data.
   horse: ['body', 'saddle']
 }

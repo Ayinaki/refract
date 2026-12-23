@@ -103,8 +103,8 @@ fn sounds_move_down_new_ones_go_quiet_and_ui_plays_as_master() {
     // master (0).
     let zombie = down(mut t, State.Play, "sound_effect", "a50d0a{rest}")
     assert(zombie == ["{cb("sound_effect")}:8d0d00{rest}"], "{zombie}")
-    // entity.ghastling.ambient (627, holder 628) falls back to ui.button.click: dropped.
-    assert(down(mut t, State.Play, "sound_effect", "f40406{rest}").len() == 0usize)
+    // entity.ghastling.spawn (630, holder 631) falls back to ui.button.click: dropped.
+    assert(down(mut t, State.Play, "sound_effect", "f70406{rest}").len() == 0usize)
     // entity.happy_ghast.ambient (699, holder 700) becomes ghast ambient (612, holder 613).
     let ghast = down(mut t, State.Play, "sound_effect", "bc0506{rest}")
     assert(ghast == ["{cb("sound_effect")}:e50406{rest}"], "{ghast}")

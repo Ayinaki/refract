@@ -6,7 +6,11 @@ import fs from 'node:fs'
 
 const live = new Set()
 const cleanups = new Set()
+const last = []
 let hooked = false
+
+/** So much may a program write, in bytes. The longest log of a test is a few MB, and one that never ended wrote 54 GB in three minutes. */
+const MOST = 256 * 1024 * 1024
 
 /**
  * Registers an async cleanup (stop a server, remove its folder) to run if the harness is
@@ -18,36 +22,65 @@ export function onCleanup (fn) {
   return () => cleanups.delete(fn)
 }
 
-function killTree (child) {
-  if (child.exitCode !== null || child.signalCode !== null) return
+/** What is to be done at the very end, when nothing this program started runs any more. It has no time for promises. */
+export function atTheEnd (fn) {
+  hook()
+  last.push(fn)
+}
+
+/** Ends processes with all they have started. On Windows each call takes a good part of a second on a busy machine, so give it all at once. */
+export function killTrees (children) {
+  const there = [...children].filter(child => child.exitCode === null && child.signalCode === null && child.pid !== undefined)
   if (process.platform === 'win32') {
-    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    if (there.length) spawnSync('taskkill', [...there.flatMap(child => ['/pid', String(child.pid)]), '/T', '/F'], { stdio: 'ignore', windowsHide: true })
   } else {
-    try { process.kill(-child.pid, 'SIGKILL') } catch { try { child.kill('SIGKILL') } catch {} }
+    for (const child of there) try { process.kill(-child.pid, 'SIGKILL') } catch { try { child.kill('SIGKILL') } catch {} }
   }
 }
+const killTree = (child) => killTrees([child])
 
 function hook () {
   if (hooked) return
   hooked = true
-  process.on('exit', () => { for (const c of live) killTree(c) })
+  process.on('exit', () => { killTrees(live); for (const fn of last) fn() })
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(sig, async () => {
       process.stderr.write(`[harness] ${sig}: cleaning up\n`)
       const all = Promise.allSettled([...cleanups].map(f => f()))
       await Promise.race([all, new Promise(resolve => setTimeout(resolve, 20000))])
-      for (const c of live) killTree(c)
+      killTrees(live)
       process.exit(130)
     })
   }
 }
 
 /**
- * Starts a process with its output captured line by line to `logFile` (and to `onLine`).
+ * A file for what goes on in a run, a line at a time. After `most` bytes it says that it is full, and takes no more, so that something
+ * that never ends doesn't fill the disk.
+ */
+export function limitedLog (file, most = MOST) {
+  let [fd, left] = [fs.openSync(file, 'w'), most]
+  return {
+    line (text) {
+      if (fd === null || left < 0) return
+      left -= Buffer.byteLength(text) + 1
+      fs.writeSync(fd, left < 0 ? `[harness] more than ${most} bytes: the rest isn't written down\n` : `${text}\n`)
+    },
+    close () {
+      if (fd !== null) try { fs.closeSync(fd) } catch {}
+      fd = null
+    }
+  }
+}
+
+/**
+ * Starts a process with its output captured line by line to `logFile` (and to `onLine`). One that writes more than `most` bytes is ended,
+ * and so is one that
+ * says nothing for `silent` milliseconds. The last of `lines` says so then.
  * Returns `{ child, exited, lines, kill(), stop(graceMs, gentle) }`. `exited` resolves to
  * `{ code, signal }` once the log is complete.
  */
-export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd } = {}) {
+export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cmd, most = MOST, silent = 0 } = {}) {
   hook()
   const log = logFile ? fs.createWriteStream(logFile, { flags: 'a' }) : null
   const child = spawn(cmd, args, {
@@ -60,10 +93,24 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
   live.add(child)
   const lines = []
   const write = (text) => { if (log && !log.writableEnded) log.write(text) }
+  let left = most
+  let why = null
+  let timer = null
+  /** Ends it, and says why where its last words are looked for. */
+  const giveUp = (reason) => { why ??= `[harness] ${label} ${reason} and was ended`; clearTimeout(timer); killTree(child) }
+  const listen = () => {
+    clearTimeout(timer)
+    if (silent && !why) timer = setTimeout(giveUp, silent, `said nothing for ${Math.round(silent / 1000)} s`)
+  }
+  listen()
   const feed = (stream, tag) => {
     let buf = ''
     stream.setEncoding('utf8')
     stream.on('data', (d) => {
+      if (left < 0) return
+      left -= Buffer.byteLength(d)
+      if (left < 0) return giveUp(`wrote more than ${most} bytes`)
+      listen()
       buf += d
       let i
       while ((i = buf.indexOf('\n')) >= 0) {
@@ -87,6 +134,7 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
   const exited = new Promise((resolve) => {
     child.once('error', (e) => {
       live.delete(child)
+      clearTimeout(timer)
       if (log) log.write(`[harness] ${label} failed to start: ${e.message}\n`)
       resolve({ code: null, signal: null, error: e.message })
     })
@@ -99,6 +147,8 @@ export function startProcess (cmd, args, { cwd, env, logFile, onLine, label = cm
         if (done) return
         done = true
         clearTimeout(limit)
+        clearTimeout(timer)
+        if (why) { lines.push(why); write(`${why}\n`) }
         const result = { code, signal }
         if (log) log.end(`[harness] ${label} exited with ${code ?? signal}\n`, () => resolve(result))
         else resolve(result)

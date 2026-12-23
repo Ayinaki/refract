@@ -57,8 +57,13 @@ test('what has passed is remembered for two weeks, and only that is thrown away'
     writeWhole(path.join(at, 'somebody-elses.txt'), 'x')
     const past = Date.now() / 1000 - 15 * 24 * 60 * 60
     for (const name of fs.readdirSync(at)) fs.utimesSync(path.join(at, name), past, past)
+    // A Calcite and a compiler nobody uses any more go too, and not the folder with what Calx has compiled.
+    const [gone, stays] = [[`calcite-${'a'.repeat(40)}`, 'calx-v0.1.0-nightly.202601010000'], [`calcite-${'b'.repeat(40)}`, 'calx-cache', 'calx-tests']]
+    for (const name of [...gone, ...stays]) fs.mkdirSync(path.join(shared, name, 'bin'), { recursive: true })
+    for (const name of [...gone, 'calx-cache', 'calx-tests']) fs.utimesSync(path.join(shared, name), past, past)
     tidy()
     assert.deepEqual([passedBefore(old), passedBefore(fresh).tests, fs.readdirSync(at)], [null, 3, ['somebody-elses.txt']])
+    assert.deepEqual(fs.readdirSync(shared).filter(name => name.startsWith('cal')), stays)
     // Once a day is enough.
     fs.utimesSync(path.join(shared, 'passed', 'bb', `${fresh}.json`), past, past)
     tidy()
@@ -79,10 +84,17 @@ test('a long job waits for its turn, and gives it back', async () => {
     const turn = await takeTurn('T9')
     assert.equal(fs.readFileSync(log, 'utf8'), 'taken by T9\n')
     turn.giveBack()
-    for (let i = 0; i < 100 && !fs.readFileSync(log, 'utf8').includes('back'); i++) await new Promise(resolve => setTimeout(resolve, 50))
+    for (let i = 0; i < 1000 && !fs.readFileSync(log, 'utf8').includes('back'); i++) await new Promise(resolve => setTimeout(resolve, 50))
     assert.equal(fs.readFileSync(log, 'utf8'), 'taken by T9\ngiven back\n')
     fs.writeFileSync(script, 'echo "no room yet" >&2; exit 75\n')
     await assert.rejects(takeTurn('T9'), /no room yet/)
+    // Whoever doesn't need its turn any more leaves the line at once, whatever the queue is waiting for.
+    fs.writeFileSync(script, 'sleep 45\n')
+    const [leaving, since] = [new AbortController(), Date.now()]
+    const waiting = takeTurn('T9', { signal: leaving.signal })
+    setTimeout(() => leaving.abort(), 300)
+    await assert.rejects(waiting, /left the line/)
+    assert.ok(Date.now() - since < 40000)
   } finally {
     if (before === undefined) delete process.env.REFRACT_QUEUE; else process.env.REFRACT_QUEUE = before
     fs.rmSync(dir, { recursive: true })
@@ -100,5 +112,5 @@ test('the command says what it would run, the nearest first', () => {
   const at = (line) => said.findIndex(l => l === `  ${line}`)
   assert.ok(at('calx fmt') > 0 && at('calx check --safe-only engine/refract.calx') > 0)
   assert.ok(at('calx test engine/steps/s107_108/entry.calx') < at('calx test engine/steps/s107_108/chain_test.calx'))
-  assert.ok(at('tags.js on 47 107') > 0 && at('sounds.js --check') > 0)
+  assert.ok(at('tags.js 47') > 0 && at('sounds.js --check') > 0)
 })

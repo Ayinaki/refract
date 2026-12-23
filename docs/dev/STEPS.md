@@ -31,6 +31,9 @@ packet name **on the side the packet comes from**, which of five things happens:
 | drop | `t.discard(dir, state, bound, name)` | nothing: the packet ends here | none |
 | custom | `t.custom<H>(dir, state, bound, name)` | runs handler `H` and sends only what it asks for | whatever it does |
 
+A small packet that comes hundreds of times a second can have a leaner handler as well: `t.quick<Q>(dir, state, bound, name)`
+(see "Quick handlers"), and a chunk goes through many steps in one piece (see "A chunk in one piece").
+
 **Same is the default** for a packet whose name exists on both sides. You only write down what
 differs. A packet that exists on the source side only and has no row is **unhandled**: your
 step's test fails until it has one.
@@ -89,6 +92,8 @@ What `ctx` gives a handler:
 | `ctx.dir`, `ctx.bound`, `ctx.state` | The direction, the bound and the state the packet was sent in. |
 | `ctx.to_client(name, writer)` | Sends a packet toward the client. |
 | `ctx.to_client_later(name, writer, replaces)` | The same for a large packet that can wait, such as every recipe a player knows. It goes through a few steps in each call, and other packets pass it (`engine/later.calx`). Packets sent this way keep their order. With `replaces` it takes the place of the last one of that name if that one still waits here. |
+| `ctx.to_client_alike(kind, name, writer, places)` | The same for a packet you send hundreds of that differ only in their ID, their place or the like. Only the first of each `kind` goes through the steps (ARCHITECTURE.md, "The engine"). `places` are up to three of `alike.number(at)`, `alike.half(at)`, `alike.doubles(at)`, `alike.floats(at)` and `alike.ids(at)`, with where each begins. Everything else has to be the same in all of a kind. |
+| `ctx.forget_alike()` | What the steps below make of those kinds may be another from now on, as after a respawn, when they forget the entities there were. |
 | `ctx.ask_block(at)` | Asks the host to send the client the block that is at `at` in the server's world. The answer comes later as a `block_change` from the server, or not at all. |
 | `ctx.remember(what)` | Has the host remember a short text about this player, also until another day. |
 | `ctx.recall()` | Asks the host for that text. The answer comes later as a `custom_payload` from the server on the channel `step.MEMORY`, or not at all. |
@@ -100,7 +105,7 @@ What `ctx` gives a handler:
 | `ctx.close(reason)` | Asks the host to close the connection. |
 | `ctx.words` | Writes texts for the client at the end of the chain. If your step makes a text of its own with a translation key, give it to `ctx.words.adapt_outer` (ARCHITECTURE.md, "Texts"). |
 | `ctx.flag(key)`, `ctx.number(key)`, `ctx.names(key)`, `ctx.text(key)` | The operator's settings. |
-| `ctx.hold(through)`, `ctx.release()` | Keeps back what the server sends in play, all but the packets named, until the client has answered something. It is translated when it is let go. The engine lets go by itself after 30 seconds or 4 MiB (`engine/hold.calx`). |
+| `ctx.hold(through)`, `ctx.release()` | Keeps back what the server sends in play, all but the packets named, until the client has answered something. It is translated when it is let go. The engine lets go by itself after 30 seconds or 4 MiB, and after a second while it only waits for what the host remembers (`ctx.recall`, `engine/hold.calx`). `ctx.hold_on()` gives the client the 30 seconds from there on. |
 
 Rules that are easy to get wrong:
 
@@ -119,6 +124,74 @@ Rules that are easy to get wrong:
   count you haven't checked (`ctx.r.count(max)` checks one for you). A handler must not panic:
   no `!` on optionals, no indexing with numbers from the packet, no division by them.
 - A handler does no I/O, doesn't block and keeps nothing of `ctx` after it returns.
+
+### Quick handlers
+
+An entity's step is a dozen bytes, and an evening with twenty older players has tens of thousands of them a minute. Making a
+`Ctx` and taking the storage in and out costs more than such a packet's handler does, at each of the dozens of steps it passes.
+A `Quick` handler gets the storage where it is, the packet and an empty writer, and says what goes on:
+
+```calx
+impl Quick<Store> for StepBy {
+    fn see(store: mut Store, r: mut Reader, w: mut Writer) -> Seen ! Error {
+        let id = try r.varint()
+        if store.stands.contains(id) { return Seen.Full }   // the packet's own handler does it
+        return Seen.Same                                    // it goes on as it is
+    }
+}
+```
+
+- `Seen.Same` sends the packet on as it came, `Seen.Written` what is in `w`, and `Seen.Full` runs the packet's own handler, from
+  the start of the packet.
+- Declare it after that handler: `t.custom<Moved>(…)`, then `t.quick<StepBy>(…)`. Without a handler of its own the quick one is
+  a rewrite and has to manage every packet.
+- Look before you change anything in the storage: after `Full`, and after a failure, the full handler does it again. The full
+  handler also has to manage what the quick one can. It runs alone while later chunks wait (`engine/later.calx`).
+- It can't send a second packet, write a text or read a setting. Use it only for what `node tests/harness/bin/slowest.js` or an
+  evening's report shows to come often.
+
+### Plain metadata
+
+Most `entity_metadata` packets say how much air a mob has left (1) or its health (9), and most steps change neither. So a step
+says below which index it leaves plain entries alone (a byte, an int, a float or a boolean, `engine/types/plain.calx`), and the
+engine looks at the packet once and passes it by the handlers of those steps:
+
+```calx
+t.rewrite<EntityMetadata>(down, play, cb, "entity_metadata")
+t.quick<EntityMetadata>(down, play, cb, "entity_metadata")
+// A boat's wood and a minecart's block are at 11.
+t.plain_below(down, play, cb, "entity_metadata", 11)
+```
+
+- The number is the lowest index the step moves, drops, reads or changes for **any** entity, among plain entries.
+  `plain.ODD` stands for a step that only changes other kinds of entries, such as items and texts.
+- If the step has to see every packet of some entities, add a quick handler that says `Full` for those and `Same` for the rest.
+  It is only asked about packets that could go by.
+- The living entity's flags (8) never count as plain. 1.21.10 needs them for what the player itself does with its hands.
+- If you handle a new index in a step, look at its number here too. A test with that index, as in the step's other metadata
+  tests, shows if it was forgotten.
+
+### A chunk in one piece
+
+A chunk is 35 kB: half of it the numbers of its blocks, a third its light. From 26.4 down to 1.18 no step changes those, only the palettes,
+some block entities and now and then the form. So the engine has the chunk taken apart once, passes what the steps in a row need to all
+of them, and has it put together once behind the last (`engine/types/column.calx`):
+
+```calx
+t.rewrite<Chunk>(down, play, cb, "map_chunk")
+t.through<Chunk>("map_chunk")
+```
+
+`Chunk` then has two handlers. `Handler.run` is the usual one. `Through.pass` changes the same things in a `Column`: the block states of all
+sections in one list, the heightmaps, the block entities and what comes before the light.
+
+- Both have to do the same. `engine/steps/column_test.calx` sends chunks of any blocks to every version both ways and compares each byte. The
+  usual handler runs while diagnostics are kept, when only one step is left, where a section has more kinds of blocks than a palette holds, and
+  whenever a step gives `false`.
+- `pass` may be followed by the usual handler for the same chunk, so it only does for the storage what can be done twice.
+- Put what both share in a function, such as the block entities, which each reads from a `Reader` and writes to a `Writer`.
+- A step whose version writes a section another way teaches it to `Column.write`.
+- `opens: true` is for the step that takes the packet apart, `s777_778`. A server of another version has its chunks go step by step.
 
 ### Storage
 
@@ -186,26 +259,26 @@ A real step imports `gen.packets.{packet_names}` for the packet names. The examp
 its own, since its protocols don't exist:
 
 ```calx
-fn names(protocol: i32, state: State, bound: Bound) -> List<String> {
+fn names(protocol: i32, state: State, bound: Bound) -> List<str> {
     if protocol != 1001 and protocol != 1002 {
         return []
     }
     if state == State.Login and bound == Bound.Serverbound {
-        return [String("login_start")]
+        return ["login_start"]
     }
     if state != State.Play {
         return []
     }
     if bound == Bound.Serverbound {
         if protocol == 1001 {
-            return "keep_alive chat".split(" ")
+            return ["keep_alive", "chat"]
         }
-        return "keep_alive chat pong".split(" ")
+        return ["keep_alive", "chat", "pong"]
     }
     if protocol == 1001 {
-        return "keep_alive chat set_health spawn_mob".split(" ")
+        return ["keep_alive", "chat", "set_health", "spawn_mob"]
     }
-    return "keep_alive system_chat set_health spawn_entity entity_data ping debug_marker".split(" ")
+    return ["keep_alive", "system_chat", "set_health", "spawn_entity", "entity_data", "ping", "debug_marker"]
 }
 ```
 
@@ -537,11 +610,32 @@ depend on the era:
 | Count | `r.count(max)` | `w.count(n)` | Checked against `max` and against the bytes left. |
 | The rest | `r.rest()`, `r.rest_at_most(max)` | `w.raw(bytes)` | |
 | Copy without decoding | `r.copy_to(mut w, n)`, `r.copy_rest_to(mut w)` | | For the part of a body that didn't change. |
+| A part with its length in front | `let after = try r.narrow(n)`, reads, `r.widen(after)` | `let part = w.measure(n)`, writes, `w.measured(part)` | In place. `n` for the writer is a guess at the length. |
 | NBT | `tag.read(mut r, form)` | `tag.write(mut w, form, tag)` | `nbt.tag`. `form_of(protocol)` gives the form. |
 | NBT, without decoding | `tag.copy(mut r, mut w, from, to)`, `tag.skip(mut r, form)` | | Converts between named and nameless roots as bytes. |
 
 When only the tail of a packet changed, read the fields before it, write them, and copy the
 rest: `ctx.r.copy_rest_to(mut ctx.w)`.
+
+### What comes many times
+
+In the plugin, a turn of a loop and a call of a function each cost more than what they mostly do here. Calcite has to be able to
+stop a plugin that hangs, so a library counts every one of them and looks whether it should stop, some 3 ns each. That includes calls that clang puts in
+place, such as `r.u8()`. `xlate` counts the same turns and is quicker at each, so go by its turns (`--times`, `--memory`), not by its time. For a login message
+none of this matters. For a chunk, an entity's movement or anything else that comes hundreds of times a second:
+
+- Read and write many values at once: `r.varints(n)`, `r.i32s(n)`, `w.varints(values)`, `w.i32s(values)`, and `r.map_states(mut w, n, map)` for
+  a palette, which copies and maps in one loop.
+- Read and write a chunk's sections where they are (`narrow`, `measure`), not in a reader and a writer of their own: that copied 30 KB twice more at each of
+  twenty steps.
+- Copy bytes with `r.copy_to` and `w.raw`, never one by one. `List.push`, `extend` and an index are built in and cost no turn.
+- Do several in one turn where the format allows it, as 1.8's blocks do, four a turn (`steps/s047_107/chunks.calx`).
+- Keep what a step stores small to move. Its `Store` is moved for each packet a handler sees, so a large table goes in a list or a
+  `Box`, as the maps of `Ids` do (`ids.maps`), and not as a dozen fields of the `Store` itself. A `Store` of a few hundred bytes is fine.
+- Look first whether there is anything to do. A palette of 20 blocks says whether the 4,096 have to be gone through.
+
+On 22 December 2026 the turns of a recorded evening fell from 549 to 146 million on 1.8.9 and from 42 to 23 on 1.21.8 this way, every byte to
+the client the same, and Refract's part of a tick with 20 players of mixed versions from 27 to 20 ms.
 
 ## Calx, as much as a step needs
 

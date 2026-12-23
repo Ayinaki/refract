@@ -4,9 +4,10 @@
 module steps.s774_775.clientbound
 
 import nbt.tag.{Form, copy}
-import step.{Ctx, Handler}
+import step.{Ctx, Handler, Through}
 import steps.s774_775.store.{Clock, FALLING_BLOCK, PLAYER, Store}
 import types.chunk.{sections}
+import types.column.{Column}
 import types.item.{SetOf}
 import types.lpvec
 import types.metadata
@@ -15,6 +16,7 @@ import types.recipe.{recipe_display, slot_display}
 import types.sound.{sound_held}
 import types.substitute.{note}
 import wire.{MAX_STRING, Reader, Writer}
+import words.component.{Words}
 
 const MAX_LIST: usize = 1048576
 
@@ -245,13 +247,19 @@ impl Handler<Store> for Chunk {
             try ctx.r.copy_to(mut ctx.w, longs * 8usize)
         }
         let size = try ctx.r.count(MAX_LIST * 8usize)
-        var data = Reader.new(try ctx.r.bytes(size))
-        var out = Writer.new()
-        try sections(ctx.store.down.ids, mut data, mut out)
-        let bytes = out.into_bytes()
-        ctx.w.varint(i32.wrap(bytes.len()))
-        ctx.w.raw(bytes)
+        let after = try ctx.r.narrow(size)
+        let part = ctx.w.measure(size)
+        try sections(ctx.store.down.ids, mut ctx.r, mut ctx.w)
+        ctx.w.measured(part)
+        ctx.r.widen(after)
         ctx.r.copy_rest_to(mut ctx.w)
+    }
+}
+
+impl Through<Store> for Chunk {
+    fn pass(store: mut Store, column: mut Column, words: mut Words) -> bool ! Error {
+        if not column.map_states(store.down.ids.maps.value.states) { return false }
+        return true
     }
 }
 
