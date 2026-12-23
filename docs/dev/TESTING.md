@@ -536,7 +536,11 @@ and the address Velocity forwards, and the player the account's skin. A player t
 can't log in online, so they come through a second Velocity in offline mode.
 
 *Verified end to end* on 23 December 2026 with Velocity 4.4.1 and Calcite 1fe34cec: all 41 versions from 1.13 to 26.4.1. With `--signed` the 37 from 1.13 to 26.1.2: 1.19.3 and newer sign and are heard on both servers,
-older ones are told why nobody hears them. Mojang's own client hasn't been behind a Velocity.
+older ones are told why nobody hears them.
+
+Mojang's own client goes between two such servers too ([REAL_CLIENTS](REAL_CLIENTS.md#between-two-servers-behind-velocity)). *Verified end to end* on 23 December 2026 on 20 versions from 1.13.2 to 26.4.1
+(runs 51199897553, 51202304243 and 51204687047): newer blocks and items had their own look on both servers, before and after each change, and nobody was asked about the pack twice. 1.20.2 loads it again at every
+change, without a question. No real account has been behind a Velocity.
 
 **One pack, asked for once.** Velocity remembers the pack a player has and answers for them when the next server offers the same one. So nobody is asked twice, but on 1.20.2, whose game forgets its pack when it changes
 server: Velocity lets the server ask again. It then hands the player's answer to the new server and to the old one too, and [step 764_765](../../engine/steps/s764_765/packs.calx) lets that one end quietly.

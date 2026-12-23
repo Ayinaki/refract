@@ -26,7 +26,7 @@ gh run download <run id> -D out        # one folder per version
 | `per_machine` | `2` lets two versions share a machine, an old and a new one, each with a server and a hidden display of its own. The nightly run and the round before a release do so, because it is quicker for many versions ([CI](CI.md#the-round-before-a-release)). To look at how fast Refract is, leave it at 1. |
 | `budget` | With `tour`: a call of Refract that takes more milliseconds than this is a fault. Each report has the slowest call anyway (`profile`). |
 | `ref` | The branch, tag or commit to build Refract from. Empty means the branch the workflow runs on. |
-| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), `online-chat` or `online-chat-any` ([below](#on-a-server-in-online-mode)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
+| `scenario` | `join`, `survival` or both, `tour` ([below](#the-tour)), `online-chat` or `online-chat-any` ([below](#on-a-server-in-online-mode)), `velocity` ([below](#between-two-servers-behind-velocity)), or the path of a scene file on the workflow's branch, such as `tests/harness/scenes/textures.json`. |
 | `scene` | A scene as JSON, played instead of the scenario. |
 | `together` | `true` to have all of `versions`, two to five, on one server and one machine, in place of the scenario ([below](#several-at-once)). |
 | `settings` | Refract's `config.toml`, with `\n` between lines. Empty means debug mode with the packet trace, and without `pack` also `newer_textures = false`, since nobody would answer the game's question then. |
@@ -140,7 +140,21 @@ gh workflow run real-client.yml -f versions=1.16.5,1.19.2,1.21.1 -f control=fals
 
 There is no account in it. A login service of our own (`lib/real-client/account.js`) knows one made-up player, lets them join and certifies their chat key, as Mojang's
 does for an account. The game and the server are started with its address, which both have a setting for. In games before 1.16 Mojang's address can't be
-changed, and 26.1 and newer ignore the setting, so it goes from 1.16.5 to 1.21.11. It says nothing about a real account.
+changed, and 26.1 and newer ignore the setting, so it goes from 1.16.5 to 1.21.11. 1.19.3 and 1.19.4 are left out: they check every chat key with Mojang's own key, which is in their files, and leave when the
+key is one of ours. It says nothing about a real account.
+
+## Between two servers behind Velocity
+
+```sh
+gh workflow run real-client.yml -f versions=1.13.2,1.20.2,26.3 -f control=false -f scenario=velocity
+```
+
+Two servers, each with Refract and `plugin-resource-pack-url`, stand behind one [Velocity](TESTING.md#behind-velocity). The player says yes to the pack, looks at three newer blocks and holds a newer item, walks and says something.
+Then `/server second`, where the ground is sand and the pocket is empty, and the same again there. Then back to the first, where their things have to be, and 35 seconds more, longer than a game stays that hears nothing.
+Both servers' logs are judged, and beside the pictures you get `server-second.log` and `server-velocity.log`. It goes from 1.13 on, since Velocity refuses anything older.
+
+From 1.16.5 to 1.21.11 Velocity is in online mode, with the made-up player and the login service of the section above. From 1.19 to 1.19.4 that player gets no chat key, because Velocity (1.19 to 1.19.2) or the game (1.19.3
+and 1.19.4) refuses one that Mojang hasn't signed. The other games can't be told of the service, so there Velocity is in offline mode.
 
 ## Scenes
 

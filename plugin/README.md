@@ -18,7 +18,8 @@ To update, stop the server and replace the file. Your world and settings stay as
 
 **Only players on 26.4 and 26.4.1 can join?** Then Refract didn't load, and the log has a line that begins with `Plugin refract didn't load`. Most often Calcite is
 too old: `version` in the console shows which build you have, and `update` gets the newest. An older one may say `missing_capability` there and ask you to grant
-something. There is no need to: with the newer Calcite it works by itself, unless you have [strict trust](#servers-with-strict-trust) on.
+something. There is no need to: with the newer Calcite it works by itself, unless you have [strict trust](#servers-with-strict-trust) on. If the line ends
+with `.part: not found` on Windows, the path of your server's folder is too long: move it to one of fewer than 115 characters.
 
 ## What your players see
 
