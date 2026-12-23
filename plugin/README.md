@@ -105,6 +105,7 @@ Players get the pack from your server, on the address and port they play on.
   a player whose download failed whether to go on: *Proceed* is the right answer.
 - What the server sends waits for the answer, 30 seconds at most.
 - The game remembers a no for your server, for every later pack too. The player changes it by editing the server in their list.
+- On 1.16.5 and older the pack also takes the clouds away. These games draw them [right above the sea](#true-heights), as white boxes on every beach.
 
 To turn the pack off, set `newer_textures = false` in [the settings](#settings). How it works, and what can't be shown and why, is in
 [Newer textures on older clients](../docs/dev/LEGACY_TEXTURES.md).
@@ -239,7 +240,7 @@ has 384, from y -64 to 319, so these players only see a part of it. `true_height
 |---|---|---|
 | See the overworld | from y -64 to 191 | from y 0 to 255 |
 | Read heights (F3, minimaps and other client mods) | 64 too high: the sea is at 127 | as on the server: the sea is at 63 |
-| See the clouds | at server y 64, right above the sea | at y 128, as on an old server |
+| See the clouds | at server y 64, right above the sea, and none with [the pack](#newer-textures) | at y 128, as on an old server, and none with the pack |
 | Dig and explore below y 0 | yes, down to the bedrock | no |
 | See builds and mountains above y 191 | no | yes, up to y 255 |
 | Work with `/tp`, command blocks and coordinates in chat or on signs | only after taking 64 off the height they read | yes, the heights agree |
