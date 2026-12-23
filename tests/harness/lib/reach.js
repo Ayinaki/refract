@@ -13,8 +13,8 @@ const DATAGEN = 'tools/datagen/refract_datagen.calx'
 const PLUGIN = 'plugin/refract_plugin.calx'
 const COMPATIBILITY = 'tests/harness/bin/compatibility.js'
 const ITEMS = 'tests/harness/bin/item-table.js'
-// What makes the resource packs, and what of the engine it runs for that.
-const PACKS = ['tools/textures/build.js', 'tools/textures/pack.calx']
+// What makes the resource packs, what of the engine it runs for that, and what compares the sounds with Mojang's lists beside it.
+const PACKS = ['tools/textures/build.js', 'tools/textures/pack.calx', 'tools/textures/sounds.js', 'tools/textures/loudness.js']
 // What runs the engine's tests as one program: all of them, when it isn't the same any more.
 const ENGINE_TESTS = 'tests/harness/bin/engine-tests.js'
 const VERSIONS = 'tests/harness/lib/versions.js'
@@ -63,7 +63,9 @@ const hasTests = (text) => /^[ \t]*@test(\s|$)/m.test(text)
 const withoutComments = (text) => text.replace(/^\s*(\/\/|\/\*|\*).*$/gm, '').replace(/(^|\s)\/\/.*$/gm, '')
 // Nor does an import in the text of a file that a Calx program writes.
 const withoutTexts = (text) => text.replace(/#"\r?\n[^]*?\n[ \t]*"#/g, '""')
-const named = (text) => new Set([...withoutComments(text).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
+// Nor does a link to a document, in a page that a program writes.
+const withoutLinks = (text) => text.replace(/\[[^\]\n]*\]\([\w./-]+\.md(#[\w-]+)?\)/g, '')
+const named = (text) => new Set([...withoutLinks(withoutComments(text)).matchAll(/[\w@.-]+(?:\/[\w@.-]+)*\.\w+/g)].map(([name]) => name.replace(/^(\.{1,2}\/)+/, '')))
 
 // One client of each kind, by the way they are spoken to, and how many versions are as quick as that.
 export const KINDS = [47, 340, 404, 498, 578, 754, 758, 763, 767, 769, 774, 777]
@@ -89,7 +91,12 @@ export function graph (sources) {
       byEnd.set(end, [...byEnd.get(end) ?? [], file])
     }
   }
-  const namesOf = (file, text, wanted = () => true) => { for (const name of named(text)) if (wanted(name)) for (const one of byEnd.get(name) ?? []) uses(file, one) }
+  // Of files that are called the same, a name without a folder is the one beside the program, if there is one: itself, for a program that says how to run it.
+  const meant = (file, name) => {
+    const beside = path.posix.join(path.posix.dirname(file), name)
+    return !name.includes('/') && beside in sources ? [beside] : byEnd.get(name) ?? []
+  }
+  const namesOf = (file, text, wanted = () => true) => { for (const name of named(text)) if (wanted(name)) for (const one of meant(file, name)) uses(file, one) }
 
   for (const [file, text] of Object.entries(sources)) {
     if (text === null || EVERYTHING.test(file) || (ON_GITHUB.test(file) && !isNodeTest(file))) continue

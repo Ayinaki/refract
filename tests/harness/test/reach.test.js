@@ -118,6 +118,18 @@ test('a file that a program names reaches it, but not by its name in a comment',
   assert.deepEqual(of('data/registries/item.txt').sweeps, ['refract_datagen'])
 })
 
+test('a bare name is the file beside the program, and a link in a page it writes is no file it reads', () => {
+  const more = {
+    'tools/brand/build.js': "const page = read('docs/PAGE.md')\n",
+    'tools/textures/build.js': "sources('build.js')\nconst page = `[PAGE.md](PAGE.md) and [more](docs/quiet.md#why)`\nconst looks = read(path.join(GEN, 'looks.bin'))\n"
+  }
+  const packs = (file) => reach([file], { ...sources, ...more }).packs
+  assert.deepEqual(['docs/PAGE.md', 'docs/quiet.md', 'tools/brand/build.js'].map(packs), [false, false, false])
+  assert.deepEqual(['tools/textures/build.js', 'engine/gen/looks.bin'].map(packs), [true, true])
+  // Named without its folder, and not beside the program: any that is called that.
+  assert.equal(reach(['docs/PAGE.md'], { ...sources, 'tools/textures/build.js': "read(path.join(DOCS, 'PAGE.md'))\n" }).packs, true)
+})
+
 test('a sweep that is itself another one now sees every version', () => {
   const r = of('tests/harness/bin/tags.js', 'engine/steps/s047_107/entry.calx')
   assert.deepEqual([r.versions, r.sweepVersions.length], [['1.8.9'], 5])
