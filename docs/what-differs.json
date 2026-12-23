@@ -45,6 +45,7 @@
   {"up_to": "1.16.5", "what": "with Refract 0.2.0 any stack jumps back for a moment after quick clicks on a slow connection", "how": "measured"},
   {"up_to": "1.16.5", "what": "with Refract 0.2.0 bone meal gives no green sparks", "how": "read in code"},
   {"up_to": "1.13.2", "what": "with Refract 0.2.0 lava that hardens doesn't hiss", "how": "read in code"},
+  {"up_to": "1.13.2", "what": "with Refract 0.2.0 mobs can be out of sight after a teleport, until the player goes to another world", "how": "measured"},
   {"up_to": "1.13.2", "what": "lanterns are among those small blocks", "how": "measured", "while": "touch lantern", "readme": true},
   {"up_to": "1.13.2", "what": "lecterns, looms, stonecutters, grindstones and cartography tables open as other windows", "how": "measured", "readme": true},
   {"up_to": "1.13.2", "from": "1.9", "what": "with the pack, a stack shows a wrong count for a moment when more is put on it", "how": "measured"},
