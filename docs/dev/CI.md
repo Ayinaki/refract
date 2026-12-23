@@ -11,6 +11,23 @@
 The account runs 40 jobs at once, all workflows and branches together. More than that wait in line. Look at what is
 running (`gh run list`) before you start something large.
 
+## How long it takes
+
+Before is 21 and 22 December, now is the night to 23 December. With the wait for a machine, where it says so.
+
+| | Before | Now |
+|---|---|---|
+| `ci` for a pull request | 9 to 10 minutes | 3 min 23 s in the middle of 66 green runs, wait included, and 4 min 46 s of the next 60, when all 40 machines were in use |
+| `ci` for a change of the docs alone | the same | half a minute |
+| Every item, every packet, and the logins, for each version | 111, 96 and 32 s | 94, 52 and 13 s |
+| Calcite for a branch | 228 to 342 s, compiled anew | 4 s, from what `main` has stored. The first runs after Refract asks for a newer Calcite still compile it |
+| The tour of Mojang's client on 1.8.9, 1.16.5, 1.21.4 and 26.2 | 108, 147, 126 and 140 s | 70, 101, 82 and 98 to 107 s |
+| The bots' whole session on each version, at night | 545 s | 226 s |
+| What the games read, the longest machine's part | 564 s | 414 s |
+| The one file for a release | 114 to 119 s | 44 s |
+
+What a pull request no longer looks at itself is told [below](#only-what-a-change-reaches). `main` and the night do.
+
 ## The checks of a pull request
 
 The first job, "What the change reaches", takes some seconds and says which of the others run ([below](#only-what-a-change-reaches)). They start at the same time:
