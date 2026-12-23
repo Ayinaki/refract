@@ -62,6 +62,7 @@
 /// `MAX_HOPS` hops, and a packet from the client that holds more than `CLIENT_WORK` is dropped.
 module pipeline
 
+import alike.{Alike, HEAD, marked}
 import checksums.{Checksums, Sent as Summed, checksums}
 import diag.{Diagnostics, Loss}
 import dig_speed.{DigSpeeds, Digger, Sent, Watched, dig_speeds}
@@ -70,7 +71,7 @@ import explosions.{Explosions, explosions}
 import frame.{put_packet}
 import gen.packets.{packet_names}
 import hold.{Held, Kept}
-import later.{Late, Later, WORK}
+import later.{FORGET, Late, Later, WORK}
 import mob_clicks.{FOLLOWED, Hands, MobClicks, mob_clicks}
 import mounts.{Mounts, Ride, mounts}
 import picks.{PICKED, Picker, Picks, Told, picks}
@@ -913,6 +914,12 @@ impl Output {
     }
 }
 
+// What `alike` calls a kind of packet: a number of the step's own, and which step that is.
+fn kind_of(late: Late) -> i64 { return (i64.wrap(late.node) << 32) | i64(late.kind) }
+
+// What a packet of a known kind counts for among those of a call, besides its bytes (`later.WORK`): 600 of them are a call's share.
+const FILLED: usize = 128
+
 /// What a call did with a packet.
 pub enum Routed {
     /// Send the packet on with this ID and the body it came with. The `Output` is empty.
@@ -994,6 +1001,7 @@ pub struct Translator {
     held: Held? = none
     // Large packets on their way to the client, and the work left for them while one is in hand.
     later: Later
+    alike: Alike
     late_work: i64? = none
     // The stacks the client couldn't give back whole. Made when the first one that may be such is sent.
     whole: Whole? = none
@@ -1039,7 +1047,7 @@ impl Translator {
         let instances = try atlas.instances(routes.value)
         var session = Session.new(instances)
         session.serve(client)
-        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
+        return Translator { routes: routes, session: session, pool: [], hops_left: 0, stats: Stats { forwarded: 0, translated: 0, handlers: 0, dropped: 0, unhandled: 0, failed: 0 }, diagnostics: none, diagnosing: false, known: Map<i32, i32>(), later: Later.new(), alike: Alike.new(), arrivals: Arrivals.new(), hands: Hands.new(), shown: Shown.new(), summed: Summed.new() }
     }
 
     /// The protocols of the chain, the client's first and the server's last.
@@ -1402,16 +1410,55 @@ impl Translator {
         self.late_work = some(WORK)
         while (self.late_work ?? 0) > 0 {
             let late = self.later.next() else break
+            if late.kind == FORGET {
+                self.alike.forget()
+                continue
+            }
             // The server sends everything anew after a state change, so what is left of the old goes.
             if self.session.state(late.node, Bound.Clientbound) != late.state {
                 self.recycle(late.body)
                 continue
             }
             self.hops_left = MAX_HOPS
-            self.deliver(late.node, Bound.Clientbound, late.id, late.body, 0, mut out)
+            if late.kind > 0 {
+                self.send_alike(late, mut out)
+            } else {
+                self.deliver(late.node, Bound.Clientbound, late.id, late.body, 0, mut out)
+            }
             self.later.settle()
         }
         self.late_work = none
+    }
+
+    // Sends the client one of the many packets that are alike (`alike.calx`).
+    fn send_alike(mut self, late: own Late, out: mut Output) {
+        if self.session.aligned(Bound.Clientbound) {
+            let kind = kind_of(late)
+            if not self.alike.knows(kind) { self.learn(kind, late) }
+            var start = out.bytes.len()
+            if let made = self.alike.fill(kind, late.body, mut out.bytes) {
+                for (id, end) in made {
+                    out.to_client.push(Packet { id: id, start: start, end: end })
+                    start = end
+                }
+                _ = self.rests(late.body.len() + FILLED)
+                return
+            }
+        }
+        self.deliver(late.node, Bound.Clientbound, late.id, late.body[HEAD..], 0, mut out)
+    }
+
+    // Has the steps show what they make of a kind of packet.
+    fn learn(mut self, kind: i64, late: Late) {
+        let left = self.late_work
+        // It goes all the way at once.
+        self.late_work = none
+        var seen = Output.new()
+        self.deliver(late.node, Bound.Clientbound, late.id, marked(late.body), 0, mut seen)
+        self.late_work = left
+        _ = self.rests(late.body.len() * (late.node + 1))
+        let made = if seen.to_server.is_empty() and seen.problems.is_empty() { some(seen.to_client.map(|p| (p.id, seen.body(p)))) } else { none }
+        self.alike.learn(kind, late.body, made)
     }
 
     // Whether the packet at `node` waits there for the next call: it can wait, and this call has done
@@ -2231,6 +2278,16 @@ impl Translator {
                         self.later.add(Late { node: k, state: there, id: far, body: bytes[start..end], fresh: true }, replaces)
                     }
                 },
+                Effect.ToClientAlike { name, start, end, kind } => {
+                    let there = self.session.state(k, Bound.Clientbound)
+                    let far = id_of(self.routes.value, k, table_index(there, Bound.Clientbound), name)
+                    if far < 0 {
+                        self.send(k, Bound.Clientbound, name, bytes, start + HEAD, end, depth, mut out)
+                    } else {
+                        self.later.add(Late { node: k, state: there, id: far, body: bytes[start..end], fresh: true, kind: kind }, false)
+                    }
+                },
+                Effect.ForgetAlike => self.later.add(Late { node: k, state: self.session.state(k, Bound.Clientbound), id: 0, body: [], fresh: true, kind: FORGET }, false),
                 Effect.Pass => {
                     let far = self.far_id(k, id, hop.dest_id, next, way, state)
                     if far < 0 {
@@ -2315,6 +2372,7 @@ fn sends(effects: List<Effect>) -> bool {
             Effect.ToClient { .. } => return true,
             Effect.ToServer { .. } => return true,
             Effect.ToClientLater { .. } => return true,
+            Effect.ToClientAlike { .. } => return true,
             Effect.Pass => return true,
             _ => {},
         }

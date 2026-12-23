@@ -32,6 +32,7 @@
 /// ```
 module step
 
+import alike.{Place, put}
 import mappings.lookup.{Registry}
 import session.{Call, Codec, Effect, Factory, Instance, Io, Nothing, Seen, Substitution, nothing}
 import settings.{Settings}
@@ -121,6 +122,24 @@ impl<S> Ctx<S> {
         let start = self.bytes.len()
         body.append_to(mut self.bytes)
         self.effects.push(Effect.ToClientLater { name: name, start: start, end: self.bytes.len(), replaces: replaces })
+    }
+
+    /// Sends a packet toward the client that is like every other of its `kind` but for what is at `places` (`alike.calx`), for what a
+    /// step sends hundreds of. The first of a kind goes through the steps between, and the others are made from what became of it. It is
+    /// in one queue with those of `to_client_later`. `kind` is a number of the step's own, above 0.
+    pub fn to_client_alike(mut self, kind: i32, name: str, body: Writer, places: [Place; 3]) {
+        if self.refused(body) {
+            return
+        }
+        let start = self.bytes.len()
+        put(body, places, mut self.bytes)
+        self.effects.push(Effect.ToClientAlike { name: name, start: start, end: self.bytes.len(), kind: kind })
+    }
+
+    /// What the steps between know has changed so that they'd make something else of the kinds of `to_client_alike` sent from now on:
+    /// the client is in another world, where the entities it had are gone, or it has another pack.
+    pub fn forget_alike(mut self) {
+        self.effects.push(Effect.ForgetAlike)
     }
 
     /// Sends a packet toward the server. `name` is the packet's name in the protocol of this

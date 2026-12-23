@@ -308,6 +308,12 @@ the recipe book, of advancements and of its commands goes that way from where it
 (`pipeline.IN_STAGES`). An operator's commands are 35 KB, and more with every plugin. A test keeps an eye on the slowest call of
 each version ([TESTING.md](TESTING.md#the-slowest-call)).
 
+Some packets a step sends by the hundred, and they differ only in a few places: the displays over a town's newer blocks have an ID and a
+place of their own, and a model, of which there are some dozens. A step sends those with `Ctx.to_client_alike` and says where the places
+are (`engine/alike.calx`). The first of a kind goes down the chain with marks there. What comes out at the client's end is kept, and the places
+of all others are filled in there, so 16 steps cost no more than one. If a mark comes out changed or not at all, that kind goes through the steps
+like any packet.
+
 Full shulker boxes are shortened for the same reason, before the first step sees them ([MAPPINGS.md](MAPPINGS.md), "Creative
 stacks").
 
